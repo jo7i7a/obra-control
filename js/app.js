@@ -2,8 +2,8 @@
 (function () {
   'use strict';
   const C = OC.core, D = OC.db;
-  const APP_VERSION = '1.1.0';
-  const S = { obras: [], jornadas: [], pagos: [], tarifas: [], bitacora: [], persistente: false, ultimoRespaldo: null };
+  const APP_VERSION = '1.2.0';
+  const S = { obras: [], jornadas: [], pagos: [], tarifas: [], bitacora: [], compromisos: [], persistente: false, ultimoRespaldo: null };
   const UI = { asis: { modo: 'dia', fecha: C.hoyISO() }, fin: { tab: 'resumen' }, bitFiltro: '', obraTab: 'resumen' };
   let urlsActivas = [];
   const $ = (sel, raiz = document) => raiz.querySelector(sel);
@@ -43,8 +43,9 @@
   function liberarURLs() { urlsActivas.forEach(u => URL.revokeObjectURL(u)); urlsActivas = []; }
 
   async function recargar() {
-    const [obras, jornadas, pagos, tarifas, bitacora, resp] = await Promise.all([
-      D.getAll('obras'), D.getAll('jornadas'), D.getAll('pagos'), D.getAll('tarifas'), D.getAll('bitacora'), D.get('meta', 'ultimoRespaldo')]);
+    const [obras, jornadas, pagos, tarifas, bitacora, resp, compromisos] = await Promise.all([
+      D.getAll('obras'), D.getAll('jornadas'), D.getAll('pagos'), D.getAll('tarifas'), D.getAll('bitacora'), D.get('meta', 'ultimoRespaldo'), D.getAll('compromisos')]);
+    S.compromisos = compromisos.sort((a, b) => a.fechaLimite.localeCompare(b.fechaLimite) || a.creada.localeCompare(b.creada));
     S.obras = obras.sort((a, b) => (a.estado === 'cerrada') - (b.estado === 'cerrada') || a.nombre.localeCompare(b.nombre));
     S.jornadas = jornadas.sort((a, b) => b.fecha.localeCompare(a.fecha));
     S.pagos = pagos.sort((a, b) => b.fecha.localeCompare(a.fecha) || b.creado.localeCompare(a.creado));
@@ -79,17 +80,18 @@
     vacio: sv('<circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18" stroke-dasharray="2 3"/>'),
     sistema: sv('<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>'),
     tarifa: sv('<path d="M19 5L5 19"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/>'),
+    plan: sv('<rect x="4" y="3.5" width="16" height="18" rx="2.5"/><path d="M9 3.5V2h6v1.5M8 10h3M8 15h3M13.5 10.5l1.5 1.5 3-3M13.5 15.5l1.5 1.5 3-3"/>'),
   };
-  const NAV_LAT = [['Operación', ['inicio', 'asistencia', 'bitacora']], ['Gestión', ['obras', 'finanzas', 'informes']], ['Sistema', ['respaldo']]];
-  const NOMBRES = { inicio: 'Panel', asistencia: 'Asistencia', obras: 'Obras', bitacora: 'Bitácora', finanzas: 'Finanzas', informes: 'Informes', respaldo: 'Respaldo', mas: 'Más' };
+  const NAV_LAT = [['Operación', ['inicio', 'plan', 'asistencia', 'bitacora']], ['Gestión', ['obras', 'finanzas', 'informes']], ['Sistema', ['respaldo']]];
+  const NOMBRES = { inicio: 'Panel', plan: 'Plan', asistencia: 'Asistencia', obras: 'Obras', bitacora: 'Bitácora', finanzas: 'Finanzas', informes: 'Informes', respaldo: 'Respaldo', mas: 'Más' };
   function pintarNav(ruta) {
-    const activa = { obra: 'obras', entrada: 'bitacora' }[ruta] || ruta;
+    const activa = { obra: 'obras', entrada: 'bitacora', compromiso: 'plan' }[ruta] || ruta;
     const g = C.saldoGlobal(S.jornadas, S.pagos);
     $('#nav-lateral').innerHTML = NAV_LAT.map(([grupo, rs]) => `<div class="side-grupo">${grupo}</div>` + rs.map(r =>
       `<a href="#/${r}" class="${r === activa ? 'activo' : ''}">${ic[r]}<span>${NOMBRES[r]}</span>${r === 'finanzas' && g.pendiente ? `<span class="badge">${C.clp(g.pendiente)}</span>` : ''}</a>`).join('')).join('');
     const enCurso = (() => { const j = jornadaDe(C.hoyISO()); return j && !j.salida; })();
     const it = r => `<a href="#/${r}" class="${r === activa || (r === 'inicio' && activa === 'mas' && false) ? 'activo' : ''}">${ic[r]}<span>${NOMBRES[r]}</span></a>`;
-    $('#nav-inferior').innerHTML = it('inicio') + it('asistencia') + `<button class="fab ${enCurso ? 'en-curso' : ''}" id="fab" type="button" aria-label="Acciones rápidas">${ic.plus}</button>` + it('bitacora') + it('finanzas');
+    $('#nav-inferior').innerHTML = it('inicio') + it('plan') + `<button class="fab ${enCurso ? 'en-curso' : ''}" id="fab" type="button" aria-label="Acciones rápidas">${ic.plus}</button>` + it('bitacora') + it('finanzas');
     $('#fab').onclick = abrirHoja;
   }
 
@@ -193,12 +195,14 @@
       `<label style="--hc:var(--laser)">${ic.camara}<b>Foto de terreno</b><small>Abre la cámara y crea bitácora</small><input type="file" accept="image/*" capture="environment" id="hoja-foto"></label>
        <button data-h="bitacora" style="--hc:var(--violet)">${ic.bitacora}<b>Bitácora</b><small>Nuevo registro de terreno</small></button>
        ${j ? `<button data-h="agregar">${ic.obras}<b>Otra obra</b><small>Agregar obra visitada hoy</small></button>` : `<button data-h="completa">${ic.asistencia}<b>Jornada</b><small>Registro completo de un día</small></button>`}
-       <button data-h="pago" style="--hc:var(--ok)">${ic.pago}<b>Pago</b><small>Registrar pago o abono</small></button>`;
+       <button data-h="pago" style="--hc:var(--ok)">${ic.pago}<b>Pago</b><small>Registrar pago o abono</small></button>
+       <button data-h="compromiso" style="--hc:var(--laser);grid-column:1/-1;flex-direction:row;align-items:center">${ic.plan}<div><b>Compromiso</b><small>Programar actividad de obra</small></div></button>`;
     $('#hoja-capa').hidden = false;
     $$('#hoja-grid [data-h]').forEach(b => b.onclick = () => {
       cerrarHoja(); const a = b.dataset.h;
       if (a === 'bitacora') location.hash = '#/entrada/nueva';
       else if (a === 'pago') formPago(null);
+      else if (a === 'compromiso') formCompromiso(null, { fecha: C.hoyISO() });
       else accionHoy(a);
     });
     $('#hoja-foto').onchange = e => { const fs = [...e.target.files]; cerrarHoja(); if (!fs.length) return; UI.fotosPendientes = fs; if (location.hash === '#/entrada/nueva') render(); else location.hash = '#/entrada/nueva'; };
@@ -236,8 +240,8 @@
 
   // ---------------- Router ----------------
   const RUTAS = {};
-  const TITULOS = { inicio: 'Estación', asistencia: 'Asistencia', obras: 'Obras', obra: 'Obra', bitacora: 'Bitácora', entrada: 'Bitácora', finanzas: 'Finanzas', informes: 'Informes', respaldo: 'Respaldo', mas: 'Módulos' };
-  const SUBT = { asistencia: 'Control horario', obras: 'Proyectos', obra: 'Ficha de obra', bitacora: 'Registro de terreno', entrada: 'Registro de terreno', finanzas: 'Remuneraciones', informes: 'Exportación', respaldo: 'Datos y sistema', mas: 'Todos los módulos' };
+  const TITULOS = { plan: 'Plan', compromiso: 'Compromiso', inicio: 'Estación', asistencia: 'Asistencia', obras: 'Obras', obra: 'Obra', bitacora: 'Bitácora', entrada: 'Bitácora', finanzas: 'Finanzas', informes: 'Informes', respaldo: 'Respaldo', mas: 'Módulos' };
+  const SUBT = { plan: 'Cumplimiento', compromiso: 'Cumplimiento', asistencia: 'Control horario', obras: 'Proyectos', obra: 'Ficha de obra', bitacora: 'Registro de terreno', entrada: 'Registro de terreno', finanzas: 'Remuneraciones', informes: 'Exportación', respaldo: 'Datos y sistema', mas: 'Todos los módulos' };
   async function render() {
     const partes = (location.hash || '#/inicio').replace(/^#\/?/, '').split('/');
     const ruta = RUTAS[partes[0]] ? partes[0] : 'inicio';
@@ -277,6 +281,7 @@
         <a class="kpi" href="#/finanzas" style="--c:var(--ok)"><div class="etq">Recibido del mes</div><div class="val">${C.clp(rMes.recibido)}</div><div class="sub">${S.pagos.filter(p => !p.anulado && C.mesDe(p.fecha) === mes).length} pagos</div></a>
         <a class="kpi" href="#/obras" style="--c:var(--violet)"><div class="etq">Obras activas</div><div class="val">${activas.length}</div><div class="sub">${activas.map(o => esc(o.codigo || o.nombre)).join(' · ') || '—'}</div></a>
       </div></section>
+      <section class="d-plan panel">${panelPlanHoy()}</section>
       <section class="d-chart panel"><div class="seccion-cab"><h2 class="rotulo">Producción semanal</h2></div>
         ${graficoBarras(sem.map(s => ({ lbl: etqSemana(s.desde), valores: [s.devengado, s.recibido], actual: s.actual })), ['#f7b32b', '#46d98a'])}
         <div class="g-leyenda"><span><i class="leyenda-c" style="background:#f7b32b"></i>Devengado</span><span><i class="leyenda-c" style="background:#46d98a"></i>Recibido</span><span class="muted">Últimas 8 semanas (lun–dom)</span></div></section>
@@ -286,10 +291,10 @@
       <section class="d-act panel"><div class="seccion-cab"><h2 class="rotulo">Registro de actividad</h2></div>
         <div class="timeline">${acts.length ? acts.map(a => `<div class="actividad" style="--tc:${colorAct(a.tipo)}"><div class="ic">${iconoAct(a.tipo)}</div><div class="t">${esc(a.texto)}<div class="cuando">${hace(a.ts)}</div></div></div>`).join('') : '<div class="muted">Sin actividad todavía.</div>'}</div></section>
     </div>`;
-    montarHoy(); montarCalendario(true); iniciarReloj();
+    montarHoy(); montarCalendario(true); iniciarReloj(); montarCmp();
   };
-  function iconoAct(t) { return { jornada: ic.asistencia, pago: ic.pago, bitacora: ic.bitacora, obra: ic.obras, sistema: ic.sistema, respaldo: ic.respaldo, tarifa: ic.tarifa }[t] || ic.sistema; }
-  function colorAct(t) { return { jornada: 'var(--laser)', pago: 'var(--ok)', bitacora: 'var(--violet)', obra: 'var(--amber)', tarifa: 'var(--amber)' }[t] || 'var(--txt2)'; }
+  function iconoAct(t) { return { plan: ic.plan, jornada: ic.asistencia, pago: ic.pago, bitacora: ic.bitacora, obra: ic.obras, sistema: ic.sistema, respaldo: ic.respaldo, tarifa: ic.tarifa }[t] || ic.sistema; }
+  function colorAct(t) { return { plan: 'var(--laser)', jornada: 'var(--laser)', pago: 'var(--ok)', bitacora: 'var(--violet)', obra: 'var(--amber)', tarifa: 'var(--amber)' }[t] || 'var(--txt2)'; }
   function iniciarReloj() {
     const el = $('#reloj'); if (!el) return;
     const tic = () => { const d = new Date(); el.innerHTML = C.horaActual(d) + '<span>:' + String(d.getSeconds()).padStart(2, '0') + '</span>'; };
@@ -676,6 +681,11 @@
       cont = s.visitas.length ? `<div class="escala"><span>06</span><span>09</span><span>12</span><span>15</span><span>18</span><span>21</span></div><div class="lista">${s.visitas.map(itemJornada).join('')}</div>` : vacio('Sin visitas registradas.');
     } else if (tab === 'bitacora') {
       cont = `<div class="acciones mb"><a class="btn btn-primario" href="#/entrada/nueva?obra=${o.id}">+ Registro de bitácora</a></div>` + (s.bits.length ? (await Promise.all(s.bits.map(itemBitacora))).join('') : vacio('Sin registros de bitácora.'));
+    } else if (tab === 'plan') {
+      const lo = S.compromisos.filter(c => c.obraId === o.id), r = OC.plan.cumplimiento(lo, {}, C.hoyISO());
+      cont = `<div class="panel mb">${ppcBox(r, 'Cumplimiento', 'Compromisos de la obra')}</div>
+        <div class="acciones mb"><button class="btn btn-primario" data-nuevo-cmp data-obra="${o.id}">+ Compromiso</button><button class="btn" data-plan-obra="${o.id}">Ver en el plan</button></div>` +
+        (lo.length ? `<div class="panel mb">${gantt(lo)}</div><div class="lista">${lo.slice().sort((a, b) => b.fechaLimite.localeCompare(a.fechaLimite)).map(c => cmpCard(c)).join('')}</div>` : vacio('Sin compromisos programados para esta obra.'));
     } else if (tab === 'fotos') {
       fotosObra = (await Promise.all(s.bits.flatMap(b => (b.fotoIds || []).map(fid => D.get('fotos', fid))))).filter(Boolean);
       cont = fotosObra.length ? `<div class="fotos-grid grande">${fotosObra.map((f, i) => `<div class="foto"><img src="${urlObjeto(f.miniatura || f.blob)}" data-vf="${i}" alt="${esc(f.descripcion || 'Fotografía de terreno')}" loading="lazy"><div class="pie">${esc(f.descripcion || C.fechaCorta(f.fecha))}</div></div>`).join('')}</div>` : vacio('Sin fotografías. Se agregan desde la bitácora.');
@@ -684,7 +694,7 @@
         <a href="#/obras" class="btn btn-sm volver">‹ Obras</a>
         <div class="top-acc"><button class="btn btn-sm" data-editar-obra>Editar</button>${o.estado === 'cerrada' ? '<button class="btn btn-sm btn-ok" data-reabrir>Reabrir</button>' : '<button class="btn btn-sm btn-peligro" data-cerrar-obra>Cerrar obra</button>'}</div>
         <div class="cont"><div class="codigo">${codigoObra(o)}</div><div class="flex1"><div class="flex wrap" style="gap:6px;margin-bottom:6px">${chipEstado(o.estado)}<span class="chip">${o.tipoTarifa === 'puenteAlto' ? 'Tarifa P. Alto' : 'Tarifa general'}</span></div><h2>${esc(o.nombre)}</h2><p>${esc(o.descripcion || '')}</p></div>${anillo(s.avance, 64, col)}</div></div>
-      <div class="tabs mb">${['resumen', 'partidas', 'avances', 'visitas', 'bitacora', 'fotos'].map(t => `<button data-tab="${t}" class="${tab === t ? 'activo' : ''}">${{ resumen: 'Resumen', partidas: 'Partidas', avances: 'Avances', visitas: 'Visitas · ' + s.visitas.length, bitacora: 'Bitácora · ' + s.bits.length, fotos: 'Fotos · ' + s.fotos }[t]}</button>`).join('')}</div>${cont}`;
+      <div class="tabs mb">${['resumen', 'plan', 'partidas', 'avances', 'visitas', 'bitacora', 'fotos'].map(t => `<button data-tab="${t}" class="${tab === t ? 'activo' : ''}">${{ resumen: 'Resumen', plan: 'Plan · ' + S.compromisos.filter(c => c.obraId === o.id).length, partidas: 'Partidas', avances: 'Avances', visitas: 'Visitas · ' + s.visitas.length, bitacora: 'Bitácora · ' + s.bits.length, fotos: 'Fotos · ' + s.fotos }[t]}</button>`).join('')}</div>${cont}`;
     $$('[data-tab]').forEach(b => b.onclick = () => { UI.obraTab = b.dataset.tab; render(); });
     $('[data-editar-obra]').onclick = () => formObra(o);
     const cerrar = $('[data-cerrar-obra]'); if (cerrar) cerrar.onclick = async () => {
@@ -706,6 +716,8 @@
     });
     $$('[data-jornada]').forEach(b => b.onclick = () => detalleJornada(b.dataset.jornada));
     $$('[data-vf]').forEach(im => im.onclick = () => verFoto(fotosObra[Number(im.dataset.vf)], fotosObra));
+    $$('[data-plan-obra]').forEach(b => b.onclick = () => { UI.plan = { ...(UI.plan || { fecha: C.hoyISO() }), tab: 'obra', obra: b.dataset.planObra }; location.hash = '#/plan'; });
+    montarCmp();
   };
   function formPartida(o, p) {
     const x = p || { nombre: '', unidad: '', cantidad: '', estado: 'pendiente', avance: 0, obs: '' };
@@ -1082,8 +1094,8 @@
   // =====================================================================
   // INFORMES
   // =====================================================================
-  const INF_ICONOS = { asistencia: ic.asistencia, remuneraciones: ic.pago, obra: ic.obras, actividades: ic.bitacora, fotos: ic.camara };
-  const INF_DESC = { asistencia: 'Entradas, salidas y horas por día', remuneraciones: 'Jornadas valorizadas, pagos y saldo', obra: 'Ficha, partidas, visitas y bitácora', actividades: 'Bitácora: trabajos, problemas, pendientes', fotos: 'Fotografías con fecha y obra' };
+  const INF_ICONOS = { cumplimiento: ic.plan, asistencia: ic.asistencia, remuneraciones: ic.pago, obra: ic.obras, actividades: ic.bitacora, fotos: ic.camara };
+  const INF_DESC = { cumplimiento: 'Compromisos cumplidos, atrasos y motivos', asistencia: 'Entradas, salidas y horas por día', remuneraciones: 'Jornadas valorizadas, pagos y saldo', obra: 'Ficha, partidas, visitas y bitácora', actividades: 'Bitácora: trabajos, problemas, pendientes', fotos: 'Fotografías con fecha y obra' };
   RUTAS.informes = async () => {
     const hoy = C.hoyISO(), mes = C.mesDe(hoy);
     const st = UI.inf || (UI.inf = { tipo: 'asistencia', desde: C.FECHA_INICIO, hasta: hoy, obra: '' });
@@ -1152,8 +1164,8 @@
         <button class="btn btn-primario" data-exportar>⇩ Descargar respaldo completo</button><div id="r-prog" class="pequeno muted mt"></div></div>
       <div class="panel"><h3 class="etiqueta">Restaurar respaldo</h3><p class="txt2 pequeno">Importa un archivo de respaldo de OBRA CONTROL. <b>Combinar</b> agrega y actualiza registros sin borrar los actuales. <b>Reemplazar</b> deja la app exactamente igual al respaldo.</p>
         <label class="btn">Seleccionar archivo de respaldo<input type="file" accept=".json,application/json" id="r-arch" hidden></label><div id="r-info" class="mt"></div></div>
-      <div class="panel"><h3 class="etiqueta">Exportar datos (CSV)</h3><p class="txt2 pequeno">Tablas completas para Excel: jornadas, pagos, bitácora y obras.</p>
-        <div class="acciones">${['jornadas', 'pagos', 'bitacora', 'obras'].map(t => `<button class="btn btn-sm" data-csv="${t}">${t}</button>`).join('')}</div></div>
+      <div class="panel"><h3 class="etiqueta">Exportar datos (CSV)</h3><p class="txt2 pequeno">Tablas completas para Excel: jornadas, pagos, bitácora, obras y compromisos.</p>
+        <div class="acciones">${['jornadas', 'pagos', 'bitacora', 'obras', 'compromisos'].map(t => `<button class="btn btn-sm" data-csv="${t}">${t}</button>`).join('')}</div></div>
       <div class="panel"><h3 class="etiqueta">Aplicación</h3><dl class="kv"><dt>Versión</dt><dd class="mono">${APP_VERSION}</dd><dt>Instalada</dt><dd>${matchMedia('(display-mode: standalone)').matches ? 'Sí (modo app)' : 'No (navegador)'}</dd><dt>Offline</dt><dd>${navigator.serviceWorker && navigator.serviceWorker.controller ? 'Activo' : 'Se activa en la próxima carga'}</dd></dl>
         <div class="acciones mt"><button class="btn btn-sm" data-act>Buscar actualización</button></div></div>
       <div class="panel" style="border-color:rgba(248,113,113,.35)"><h3 class="etiqueta err">Zona de peligro</h3><p class="txt2 pequeno">Elimina toda la información de este dispositivo. Haz un respaldo antes.</p><button class="btn btn-peligro btn-sm" data-borrar-todo>Borrar todos los datos</button></div>`;
@@ -1200,10 +1212,369 @@
     };
   };
 
+  // =====================================================================
+  // PLANIFICACIÓN Y CUMPLIMIENTO (v1.2)
+  // =====================================================================
+  const P = OC.plan;
+  const fc = f => f ? C.fechaCorta(f).slice(0, 5) : '—';
+  const colorPct = p => p == null ? '#6a7c90' : p >= 80 ? '#46d98a' : p >= 60 ? '#f7b32b' : '#ff6b6b';
+  const estChip = c => `<span class="est-chip" style="--ec:${P.ESTADOS[c.estado].color}"><i></i>${P.ESTADOS[c.estado].nombre}</span>`;
+  const cmpPorId = id => S.compromisos.find(c => c.id === id);
+  const MOTIVOS = ['Lluvia / clima', 'Falta de material', 'Falta de personal', 'Maquinaria no disponible', 'Espera de ITO / aprobación', 'Interferencia con otra faena', 'Cambio de prioridad', 'Trabajo previo no terminado'];
+
+  function cmpCard(c, conAcciones = true) {
+    const hoy = C.hoyISO(), mapa = P.mapaDe(S.compromisos), atr = P.esAtrasado(c, hoy), ret = P.diasRetraso(c, hoy);
+    const fin = P.esFinal(c), pend = fin ? [] : P.depsPendientes(c, mapa), nf = (c.fotoIds || []).length;
+    const al = [];
+    if (atr) al.push(`<span class="chip err">Atrasado +${ret} día${ret === 1 ? '' : 's'}</span>`);
+    if (c.estado === 'cumplido' && ret > 0) al.push(`<span class="chip warn">Cumplido con ${ret} día${ret === 1 ? '' : 's'} de atraso</span>`);
+    if (c.estado === 'incumplido') al.push(`<span class="chip err">Reprogramado al ${fc(c.nuevaFecha)}</span>`);
+    if (c.origenId) al.push(`<span class="chip warn">Fecha original ${fc(c.fechaOriginal)}</span>`);
+    if ((c.reprogramaciones || []).length) al.push(`<span class="chip info">Reprogramado ×${c.reprogramaciones.length}</span>`);
+    if (pend.length) al.push(`<span class="chip" style="color:var(--violet);border-color:rgba(164,139,255,.45)">Espera: ${esc(pend.map(x => x.titulo).join(', ').slice(0, 70))}</span>`);
+    if (c.estado === 'bloqueado' && c.motivoBloqueo) al.push(`<span class="chip" style="color:var(--violet)">${esc(c.motivoBloqueo.slice(0, 50))}</span>`);
+    if (nf) al.push(`<span class="chip info">${nf} foto${nf > 1 ? 's' : ''}</span>`);
+    let acc = '';
+    if (conAcciones && !fin) {
+      const b = (q, cls, icono, txt) => `<button type="button" class="${cls}" data-qa="${q}" data-id="${c.id}">${icono}${txt}</button>`;
+      if (c.estado === 'programado') acc = b('en_ejecucion', 'ini', ic.entrada, 'Iniciar') + b('cumplido', 'si', ic.check, 'Cumplido') + b('incumplido', 'no', ic.alerta, 'No cumplido');
+      else if (c.estado === 'en_ejecucion') acc = b('cumplido', 'si', ic.check, 'Cumplido') + b('incumplido', 'no', ic.alerta, 'No cumplido');
+      else if (c.estado === 'bloqueado') acc = b('programado', 'ini', ic.entrada, 'Desbloquear') + b('incumplido', 'no', ic.alerta, 'No cumplido');
+    }
+    const rango = c.fechaInicio === c.fechaLimite ? 'Plazo ' + fc(c.fechaLimite) : fc(c.fechaInicio) + ' → ' + fc(c.fechaLimite);
+    return `<div class="cmp ${atr ? 'atrasado' : ''}" style="--ec:${P.ESTADOS[c.estado].color}"><a class="cmp-link" href="#/compromiso/${c.id}">
+      <div class="cmp-cab">${estChip(c)}${tagObra(c.obraId)}</div><div class="cmp-tit ${c.estado === 'cumplido' ? 'hecho' : ''}">${esc(c.titulo)}</div>
+      <div class="cmp-meta"><span class="mono">${rango}</span>${c.responsable ? `<span>Resp.: ${esc(c.responsable)}</span>` : ''}${c.finReal ? `<span class="mono ok">Fin real ${fc(c.finReal)}</span>` : ''}</div>
+      ${al.length ? `<div class="cmp-alertas">${al.join('')}</div>` : ''}</a>${acc ? `<div class="cmp-acc">${acc}</div>` : ''}</div>`;
+  }
+  function montarCmp() {
+    $$('[data-qa]').forEach(b => b.onclick = e => { e.preventDefault(); const c = cmpPorId(b.dataset.id); if (c) formEstado(c, b.dataset.qa); });
+    $$('[data-nuevo-cmp]').forEach(b => b.onclick = () => formCompromiso(null, { fecha: b.dataset.fecha || C.hoyISO(), obraId: b.dataset.obra || '' }));
+    $$('[data-href]').forEach(b => b.onclick = () => { location.hash = b.dataset.href; });
+  }
+  function barraEstados(lista, hoy) {
+    const n = lista.length || 1, k = e => lista.filter(e).length;
+    const seg = [[k(c => c.estado === 'cumplido'), '#46d98a'], [k(c => c.estado === 'incumplido'), '#ff6b6b'], [k(c => P.esAtrasado(c, hoy)), '#c0392b'], [k(c => c.estado === 'bloqueado' && !P.esAtrasado(c, hoy)), '#a48bff'], [k(c => !P.esFinal(c) && c.estado !== 'bloqueado' && !P.esAtrasado(c, hoy)), '#36d6f0']];
+    return `<div class="barra-est">${seg.filter(s => s[0]).map(s => `<i style="width:${(s[0] / n * 100).toFixed(1)}%;background:${s[1]}"></i>`).join('')}</div>`;
+  }
+  // Carta Gantt simplificada (barras inicio→límite, rombo = fecha original, línea = hoy)
+  function gantt(lista) {
+    if (!lista.length) return '';
+    const hoy = C.hoyISO();
+    let ini = lista.reduce((m, c) => [c.fechaInicio, c.fechaOriginal || c.fechaInicio].reduce((a, b) => b < a ? b : a, m), lista[0].fechaInicio);
+    let fin = lista.reduce((m, c) => [c.fechaLimite, c.finReal || c.fechaLimite, c.nuevaFecha || c.fechaLimite].reduce((a, b) => b > a ? b : a, m), lista[0].fechaLimite);
+    if (hoy > fin) fin = hoy;
+    if (P.diasEntre(ini, fin) > 41) ini = C.sumarDias(fin, -41);
+    const dias = P.diasEntre(ini, fin) + 1, pos = f => Math.max(0, Math.min(dias, P.diasEntre(ini, f))) / dias * 100;
+    const filas = lista.slice().sort((a, b) => a.fechaInicio.localeCompare(b.fechaInicio) || a.fechaLimite.localeCompare(b.fechaLimite)).slice(0, 30).map(c => {
+      const l = pos(c.fechaInicio), w = Math.max(100 / dias * .6, pos(C.sumarDias(c.fechaLimite, 1)) - l);
+      const orig = c.fechaOriginal && c.fechaOriginal !== c.fechaLimite && c.fechaOriginal >= ini ? `<span class="orig" style="left:${(pos(c.fechaOriginal) + 50 / dias).toFixed(2)}%" title="Fecha original ${fc(c.fechaOriginal)}"></span>` : '';
+      return `<div class="gantt-fila" data-href="#/compromiso/${c.id}" title="${esc(c.titulo)}"><div class="lbl">${esc(c.titulo)}<small>${esc(P.ESTADOS[c.estado].nombre)} · ${fc(c.fechaInicio)}${c.fechaInicio !== c.fechaLimite ? '→' + fc(c.fechaLimite) : ''}</small></div>
+        <div class="gantt-pista"><span class="b" style="--ec:${P.esAtrasado(c, hoy) ? '#ff6b6b' : P.ESTADOS[c.estado].color};left:${l.toFixed(2)}%;width:${w.toFixed(2)}%"></span>${orig}</div></div>`;
+    }).join('');
+    const xHoy = (P.diasEntre(ini, hoy) + .5) / dias;
+    return `<div class="gantt" style="--dw:${(100 / dias).toFixed(3)}%"><div class="gantt-esc"><span>${fc(ini)}</span><span>${fc(C.sumarDias(ini, Math.floor(dias / 2)))}</span><span>${fc(fin)}</span></div>${filas}
+      ${hoy >= ini && hoy <= fin ? `<div class="gantt-hoy" style="left:calc(38% + 8px + (100% - 38% - 8px) * ${xHoy.toFixed(4)})"></div>` : ''}</div>
+      <div class="leyenda"><span style="--lc:#36d6f0">Programado</span><span style="--lc:#f7b32b">En ejecución</span><span style="--lc:#46d98a">Cumplido</span><span style="--lc:#ff6b6b">Incumplido / atrasado</span><span style="--lc:#a48bff">Bloqueado</span><span style="--lc:transparent;outline:1.5px solid var(--txt2)">◆ fecha original</span></div>`;
+  }
+  function ppcBox(r, titulo, sub) {
+    return `<div class="ppc-box">${anillo(r.pct, 84, colorPct(r.pct), r.pct == null ? '—' : r.pct + '%')}<div class="txt"><b>${esc(titulo)}</b><small>${esc(sub)} · ${r.cumplidos}/${r.evaluables} cumplidos</small>
+      <div class="pequeno mono mt">${r.pctPlazo != null ? `<span class="ok">${r.pctPlazo}% en plazo</span>` : ''}${r.atrasados ? ` · <span class="err">${r.atrasados} atrasado${r.atrasados > 1 ? 's' : ''}</span>` : ''}${r.bloqueados ? ` · <span style="color:var(--violet)">${r.bloqueados} bloqueado${r.bloqueados > 1 ? 's' : ''}</span>` : ''}</div></div></div>`;
+  }
+  // Bloque del panel principal
+  function panelPlanHoy() {
+    const hoy = C.hoyISO(), r = P.cumplimiento(S.compromisos, { desde: C.inicioSemana(hoy), hasta: C.finSemana(hoy) }, hoy);
+    const dia = P.delDia(S.compromisos, hoy), atr = P.atrasados(S.compromisos, hoy);
+    const lista = [...atr.slice(0, 3), ...dia.vencen.filter(c => !atr.includes(c))];
+    return `<div class="seccion-cab"><h2 class="rotulo">Compromisos de hoy</h2><a class="btn btn-sm" href="#/plan">Plan</a><button class="btn btn-sm btn-primario" data-nuevo-cmp>+ Compromiso</button></div>
+      <div class="plan-dash">${ppcBox(r, 'Cumplimiento', 'Semana actual')}
+        <div class="lista">${lista.length ? lista.map(c => cmpCard(c)).join('') : vacio('Sin compromisos para hoy.')}${atr.length > 3 ? `<a class="btn btn-sm" href="#/plan" >Ver ${atr.length} atrasados</a>` : ''}</div></div>`;
+  }
+
+  RUTAS.plan = async () => {
+    const hoy = C.hoyISO(), st = UI.plan || (UI.plan = { tab: 'dia', fecha: hoy, obra: '' });
+    const L = S.compromisos, rSem = P.cumplimiento(L, { desde: C.inicioSemana(hoy), hasta: C.finSemana(hoy) }, hoy);
+    const atr = P.atrasados(L, hoy), hoyL = P.delDia(L, hoy);
+    let cont = '';
+    if (st.tab === 'dia') {
+      const d = P.delDia(L, st.fecha), r = P.cumplimiento(L, { desde: st.fecha, hasta: st.fecha }, hoy);
+      cont = `<div class="navperiodo"><button class="btn btn-sm" data-pmov="-1" aria-label="Día anterior">‹</button><div class="lbl"><b>${fechaInstr(st.fecha)}</b><small>${[st.fecha === hoy ? 'HOY' : '', r.evaluables ? r.cumplidos + '/' + r.evaluables + ' CUMPL.' : ''].filter(Boolean).join(' · ')}</small></div><button class="btn btn-sm" data-pmov="1" aria-label="Día siguiente">›</button>
+        <input type="date" class="ctrl" style="width:auto;min-height:36px;padding:6px 8px" id="plan-fecha" value="${st.fecha}" min="${C.FECHA_INICIO}" aria-label="Elegir fecha"></div>
+        ${d.vencen.length ? barraEstados(d.vencen, hoy) : ''}
+        <div class="seccion-cab mt"><h3 class="rotulo">Comprometidos para este día (${d.vencen.length})</h3><button class="btn btn-sm btn-primario" data-nuevo-cmp data-fecha="${st.fecha}">+ Compromiso</button></div>
+        ${d.vencen.length ? `<div class="lista">${d.vencen.map(c => cmpCard(c)).join('')}</div>` : vacio('Sin compromisos con fecha límite este día.')}
+        ${d.enCurso.length ? `<div class="seccion-cab mt"><h3 class="rotulo">En curso · vencen después (${d.enCurso.length})</h3></div><div class="lista">${d.enCurso.map(c => cmpCard(c)).join('')}</div>` : ''}`;
+    } else if (st.tab === 'semana') {
+      const ini = C.inicioSemana(st.fecha); let tiles = '', secciones = '';
+      for (let i = 0; i < 7; i++) {
+        const f = C.sumarDias(ini, i), d = P.delDia(L, f), dd = C.parseISO(f), cu = d.vencen.filter(c => c.estado === 'cumplido').length;
+        tiles += `<button class="sem-dia ${f === hoy ? 'hoy' : ''}" data-pdia="${f}"><small>${DIAS3[dd.getDay()]}</small><b>${dd.getDate()}</b>${d.vencen.length ? barraEstados(d.vencen, hoy) : '<div class="barra-est"></div>'}<div class="n">${d.vencen.length ? cu + '/' + d.vencen.length : '—'}</div></button>`;
+        if (d.vencen.length) secciones += `<div class="dia-plan ${f === hoy ? 'hoy' : ''}"><b>${dd.getDate()}</b><span>${DIAS3[dd.getDay()]} ${MES3[dd.getMonth()]}</span><span class="ppc">${cu}/${d.vencen.length}</span></div><div class="lista">${d.vencen.map(c => cmpCard(c)).join('')}</div>`;
+      }
+      const r = P.cumplimiento(L, { desde: ini, hasta: C.sumarDias(ini, 6) }, hoy);
+      cont = `<div class="navperiodo"><button class="btn btn-sm" data-pmov="-7" aria-label="Semana anterior">‹</button><div class="lbl"><b>Semana ${etqSemana(ini)} – ${etqSemana(C.sumarDias(ini, 6))}</b><small>${r.pct != null ? 'CUMPLIMIENTO ' + r.pct + '%' : 'SIN COMPROMISOS VENCIDOS'}</small></div><button class="btn btn-sm" data-pmov="7" aria-label="Semana siguiente">›</button><button class="btn btn-sm" data-pmov="0">Hoy</button></div>
+        <div class="sem-grid mb">${tiles}</div>${secciones || vacio('Sin compromisos esta semana.', `<button class="btn btn-primario" data-nuevo-cmp>+ Compromiso</button>`)}`;
+    } else if (st.tab === 'obra') {
+      const obras = S.obras.filter(o => o.estado !== 'cerrada' || L.some(c => c.obraId === o.id));
+      if (!st.obra || !obras.some(o => o.id === st.obra)) st.obra = (obras.find(o => L.some(c => c.obraId === o.id)) || obras[0] || {}).id || '';
+      const lo = L.filter(c => c.obraId === st.obra), r = P.cumplimiento(lo, {}, hoy);
+      const porFecha = lo.slice().sort((a, b) => b.fechaLimite.localeCompare(a.fechaLimite));
+      cont = `<div class="filtros">${obras.map(o => `<button data-pobra="${o.id}" style="--oc:${esc(o.color || '#36d6f0')}" class="${st.obra === o.id ? 'activo' : ''}"><i></i>${esc(o.codigo || o.nombre)}</button>`).join('')}</div>
+        <div class="panel mb mt">${ppcBox(r, nombreObra(st.obra), 'Todo el período')}</div>
+        ${lo.length ? `<div class="panel mb"><div class="seccion-cab"><h3 class="rotulo">Programa de la obra</h3><button class="btn btn-sm btn-primario" data-nuevo-cmp data-obra="${st.obra}">+ Compromiso</button></div>${gantt(lo)}</div><div class="seccion-cab"><h3 class="rotulo">Compromisos (${lo.length})</h3></div><div class="lista">${porFecha.map(c => cmpCard(c)).join('')}</div>`
+          : vacio('Sin compromisos en esta obra.', `<button class="btn btn-primario" data-nuevo-cmp data-obra="${st.obra}">+ Compromiso</button>`)}`;
+    } else {
+      const lista = atr.slice().sort((a, b) => P.diasRetraso(b, hoy) - P.diasRetraso(a, hoy));
+      cont = lista.length ? `<div class="nota mb">Compromisos vencidos que no se han cerrado. Márquelos como cumplidos o registre el motivo del incumplimiento y su nueva fecha.</div><div class="lista">${lista.map(c => cmpCard(c)).join('')}</div>` : vacio('Sin actividades atrasadas.');
+    }
+    vista().innerHTML = `<div class="grid-kpi mb">
+        <div class="kpi" style="--c:${colorPct(rSem.pct)}"><div class="etq">Cumplimiento semana</div><div class="val" style="color:${colorPct(rSem.pct)}">${rSem.pct == null ? '—' : rSem.pct + '%'}</div><div class="sub">${rSem.cumplidos}/${rSem.evaluables} cumplidos</div></div>
+        <div class="kpi" style="--c:var(--laser)"><div class="etq">Para hoy</div><div class="val">${hoyL.vencen.length}</div><div class="sub">${hoyL.enCurso.length} en curso</div></div>
+        <div class="kpi" style="--c:var(--bad)"><div class="etq">Atrasadas</div><div class="val ${atr.length ? 'err' : ''}">${atr.length}</div><div class="sub">${atr.length ? 'Máx. ' + Math.max(...atr.map(c => P.diasRetraso(c, hoy))) + ' días' : 'Al día'}</div></div>
+        <div class="kpi" style="--c:var(--violet)"><div class="etq">Bloqueadas</div><div class="val">${L.filter(c => c.estado === 'bloqueado').length}</div><div class="sub">${L.filter(c => c.estado === 'en_ejecucion').length} en ejecución</div></div></div>
+      <div class="tabs mb">${[['dia', 'Día'], ['semana', 'Semana'], ['obra', 'Por obra'], ['atrasadas', 'Atrasadas · ' + atr.length]].map(([k, t]) => `<button data-ptab="${k}" class="${st.tab === k ? 'activo' : ''}">${t}</button>`).join('')}</div>${cont}`;
+    $$('[data-ptab]').forEach(b => b.onclick = () => { st.tab = b.dataset.ptab; render(); });
+    $$('[data-pmov]').forEach(b => b.onclick = () => { const n = Number(b.dataset.pmov); st.fecha = n === 0 ? hoy : C.sumarDias(st.fecha, n); render(); });
+    $$('[data-pdia]').forEach(b => b.onclick = () => { st.fecha = b.dataset.pdia; st.tab = 'dia'; render(); });
+    $$('[data-pobra]').forEach(b => b.onclick = () => { st.obra = b.dataset.pobra; render(); });
+    const pf = $('#plan-fecha'); if (pf) pf.onchange = () => { if (pf.value) { st.fecha = pf.value; render(); } };
+    montarCmp();
+  };
+
+  // ---------------- Ficha del compromiso ----------------
+  RUTAS.compromiso = async ([id]) => {
+    const c = cmpPorId(id);
+    if (!c) { vista().innerHTML = vacio('Compromiso no encontrado. <a href="#/plan">Volver al plan</a>'); return; }
+    const hoy = C.hoyISO(), mapa = P.mapaDe(S.compromisos), ret = P.diasRetraso(c, hoy), acum = P.retrasoAcumulado(c, hoy);
+    const preds = (c.dependencias || []).map(d => mapa.get(d)).filter(Boolean), sucs = P.sucesores(c, S.compromisos, mapa), cad = P.cadena(c, mapa);
+    const fotos = (await Promise.all((c.fotoIds || []).map(fid => D.get('fotos', fid)))).filter(Boolean);
+    $('#titulo-vista').textContent = 'Compromiso';
+    const B = (a, cls, icono, txt) => `<button class="btn ${cls}" data-ca="${a}">${icono}${txt}</button>`;
+    let acciones = '';
+    if (c.estado === 'programado') acciones = B('en_ejecucion', '', ic.entrada, 'Iniciar') + B('cumplido', 'btn-ok', ic.check, 'Cumplido') + B('incumplido', 'btn-peligro', ic.alerta, 'No cumplido') + B('bloqueado', '', ic.salida, 'Bloquear');
+    else if (c.estado === 'en_ejecucion') acciones = B('cumplido', 'btn-ok', ic.check, 'Cumplido') + B('incumplido', 'btn-peligro', ic.alerta, 'No cumplido') + B('bloqueado', '', ic.salida, 'Bloquear');
+    else if (c.estado === 'bloqueado') acciones = B('programado', 'btn-laser', ic.entrada, 'Desbloquear') + B('incumplido', 'btn-peligro', ic.alerta, 'No cumplido');
+    else if (c.estado === 'cumplido') acciones = B('reabrir', '', ic.pendiente, 'Reabrir');
+    else if (c.estado === 'incumplido' && c.reprogramadoA) acciones = `<a class="btn btn-laser" href="#/compromiso/${c.reprogramadoA}">Ver continuación (${fc(c.nuevaFecha)}) ›</a>`;
+    if (!P.esFinal(c)) acciones += B('reprogramar', '', ic.asistencia, 'Reprogramar') + B('editar', '', ic.lista, 'Editar');
+    acciones += B('evidencia', 'btn-laser', ic.camara, 'Evidencia');
+    const borrable = c.estado === 'programado' && !c.origenId && !(c.fotoIds || []).length && !(c.evidencias || []).length && !sucs.length && (c.historial || []).length <= 1;
+    const depItem = d => { const v = P.vigente(d, mapa); return `<a class="item" href="#/compromiso/${v.id}"><div class="cuerpo"><div class="tit">${esc(d.titulo)}</div><div class="meta mono">Plazo ${fc(v.fechaLimite)}${v.id !== d.id ? ' (reprogramado)' : ''}</div></div>${estChip(v)}</a>`; };
+    vista().innerHTML = `<div class="seccion-cab"><a href="#/plan" class="btn btn-sm">‹ Plan</a><a class="btn btn-sm" href="#/obra/${c.obraId}">Obra ›</a></div>
+      <div class="cmp-hero" style="--ec:${P.ESTADOS[c.estado].color}"><div class="cmp-cab">${estChip(c)}${tagObra(c.obraId)}${P.esAtrasado(c, hoy) ? `<span class="chip err">Atrasado +${ret} días</span>` : ''}</div>
+        <h2>${esc(c.titulo)}</h2>${c.descripcion ? `<p>${esc(c.descripcion)}</p>` : ''}${c.responsable ? `<p class="mt"><span class="muted mono pequeno">RESPONSABLE</span> ${esc(c.responsable)}</p>` : ''}
+        <div class="lecturas6"><div><small>Inicio prog.</small><b>${fc(c.fechaInicio)}</b></div><div><small>Límite vigente</small><b>${fc(c.fechaLimite)}</b></div><div><small>Fecha original</small><b>${fc(c.fechaOriginal)}</b></div>
+          <div><small>Inicio real</small><b>${fc(c.inicioReal)}</b></div><div><small>Fin real</small><b class="${c.finReal ? 'ok' : ''}">${fc(c.finReal)}</b></div><div><small>Retraso</small><b class="${ret || acum ? 'err' : 'ok'}">${ret ? '+' + ret + 'd' : '0'}${acum && acum !== ret ? ' / ' + acum + 'd acum.' : ''}</b></div></div></div>
+      <div class="acc-grid">${acciones}</div>
+      ${c.estado === 'incumplido' ? `<div class="bit-sec problema mb" style="--sc:var(--bad)"><h4>${ic.alerta}Motivo del incumplimiento</h4><p>${esc(c.motivo)}</p><p class="pequeno mono mt">Registrado el ${fc(c.fechaMarca)} · nueva fecha comprometida ${fc(c.nuevaFecha)}</p></div>` : ''}
+      ${c.estado === 'bloqueado' ? `<div class="bit-sec mb" style="--sc:var(--violet)"><h4>${ic.salida}Motivo del bloqueo</h4><p>${esc(c.motivoBloqueo || '')}</p></div>` : ''}
+      ${preds.length ? `<div class="seccion-cab"><h3 class="rotulo">Debe terminar antes (${preds.length})</h3></div><div class="lista mb">${preds.map(depItem).join('')}</div>` : ''}
+      ${sucs.length ? `<div class="seccion-cab"><h3 class="rotulo">Habilita a (${sucs.length})</h3></div><div class="lista mb">${sucs.map(depItem).join('')}</div>` : ''}
+      ${cad.length > 1 ? `<div class="seccion-cab"><h3 class="rotulo">Cadena de reprogramaciones</h3></div><div class="panel mb"><div class="historial">${cad.map(x => `<div class="h"><div class="cuando">Plazo ${fc(x.fechaLimite)} ${x.id === c.id ? '· ESTE' : ''}</div><div>${estChip(x)} ${x.motivo ? esc(x.motivo) : ''}</div>${x.id !== c.id ? `<a class="pequeno" href="#/compromiso/${x.id}">Abrir ›</a>` : ''}</div>`).join('')}</div></div>` : ''}
+      ${(c.reprogramaciones || []).length ? `<div class="seccion-cab"><h3 class="rotulo">Reprogramaciones (${c.reprogramaciones.length})</h3></div><div class="panel mb"><div class="historial">${c.reprogramaciones.slice().reverse().map(r => `<div class="h"><div class="cuando">${fechaHora(r.ts)}</div><div class="mono">${fc(r.deInicio)}→${fc(r.deLimite)} &nbsp;⇒&nbsp; ${fc(r.aInicio)}→${fc(r.aLimite)}</div><div class="txt2">${esc(r.motivo)}</div></div>`).join('')}</div></div>` : ''}
+      <div class="seccion-cab"><h3 class="rotulo">Evidencia (${fotos.length} foto${fotos.length === 1 ? '' : 's'})</h3></div>
+      ${(c.evidencias || []).filter(e => e.texto).length ? `<div class="lista mb">${c.evidencias.filter(e => e.texto).slice().reverse().map(e => `<div class="bit-sec" style="--sc:var(--laser)"><h4>${ic.lista}${esc(e.contexto || 'Observación')} · ${fc(e.fecha)}</h4><p>${esc(e.texto)}</p></div>`).join('')}</div>` : ''}
+      ${fotos.length ? `<div class="fotos-grid grande mb">${fotos.map(f => `<div class="foto"><img src="${urlObjeto(f.miniatura || f.blob)}" data-vc="${f.id}" alt="${esc(f.descripcion || 'Evidencia')}"><div class="pie">${esc(f.descripcion || fc(f.fecha))}</div></div>`).join('')}</div>` : vacio('Sin fotografías de evidencia.')}
+      <details class="mt"><summary class="muted pequeno">Historial de cambios (${(c.historial || []).length})</summary><div class="historial mt">${(c.historial || []).slice().reverse().map(h => `<div class="h"><div class="cuando">${fechaHora(h.ts)}</div><div>${esc(h.motivo || '')}</div>${h.cambios && h.cambios.length ? `<ul>${h.cambios.map(x => `<li>${esc(x.campo)}: <s>${esc(x.antes) || '∅'}</s> → ${esc(x.despues) || '∅'}</li>`).join('')}</ul>` : ''}</div>`).join('')}</div></details>
+      ${borrable ? '<div class="acciones mt"><button class="btn btn-sm btn-peligro" data-ca="eliminar">Eliminar compromiso</button></div>' : ''}`;
+    $$('[data-vc]').forEach(im => im.onclick = () => verFoto(fotos.find(f => f.id === im.dataset.vc), fotos));
+    $$('[data-ca]').forEach(b => b.onclick = async () => {
+      const a = b.dataset.ca;
+      if (a === 'editar') formCompromiso(c);
+      else if (a === 'reprogramar') formReprogramar(c);
+      else if (a === 'evidencia') formEvidencia(c);
+      else if (a === 'reabrir') formEstado(c, 'en_ejecucion');
+      else if (a === 'eliminar') {
+        if (!await confirmar('Eliminar compromiso', `Se eliminará "${esc(c.titulo)}". Solo es posible porque no tiene avances, evidencia ni dependientes.`, { textoOk: 'Eliminar', peligro: true })) return;
+        await D.del('compromisos', c.id); await D.registrarActividad('plan', 'Compromiso eliminado: ' + c.titulo); toast('Compromiso eliminado', 'warn'); await recargar(); location.hash = '#/plan';
+      } else formEstado(c, a);
+    });
+  };
+
+  // ---------------- Formularios ----------------
+  function selectorFotos(raiz, pref) {
+    const nuevas = [];
+    const pintar = () => {
+      $('#' + pref + '-fotos', raiz).innerHTML = nuevas.map(p => `<div class="foto"><img src="${p.url}" alt=""><button type="button" class="quitar" data-q="${p.tmp}" aria-label="Quitar foto">✕</button></div>`).join('');
+      $$('[data-q]', raiz).forEach(b => b.onclick = () => { const i = nuevas.findIndex(n => n.tmp === b.dataset.q); URL.revokeObjectURL(nuevas[i].url); nuevas.splice(i, 1); pintar(); });
+    };
+    const agregar = async files => {
+      const ok = $('#' + pref + '-ok', raiz); if (ok) ok.disabled = true;
+      for (const f of [...files]) {
+        $('#' + pref + '-proc', raiz).textContent = 'Procesando foto…';
+        try { const p = await procesarImagen(f); p.tmp = C.uid('tmp'); p.url = URL.createObjectURL(p.miniatura); nuevas.push(p); } catch (e) { toast(e.message, 'err', 5000); }
+      }
+      $('#' + pref + '-proc', raiz).textContent = ''; if (ok) ok.disabled = false; pintar();
+    };
+    $('#' + pref + '-cam', raiz).onchange = e => { agregar(e.target.files); e.target.value = ''; };
+    $('#' + pref + '-gal', raiz).onchange = e => { agregar(e.target.files); e.target.value = ''; };
+    return nuevas;
+  }
+  const htmlFotos = pref => `<div><span class="etiqueta">Fotografías de evidencia <span class="muted" id="${pref}-proc"></span></span><div class="subir-fotos"><label class="btn btn-sm">${ic.camara}Cámara<input type="file" accept="image/*" capture="environment" id="${pref}-cam"></label><label class="btn btn-sm">${ic.foto}Galería<input type="file" accept="image/*" multiple id="${pref}-gal"></label></div><div class="fotos-grid mt" id="${pref}-fotos"></div></div>`;
+  const regFotos = (nuevas, c, fecha, ahora) => nuevas.map(n => ({ id: C.uid('foto'), bitacoraId: null, compromisoId: c.id, obraId: c.obraId, fecha, blob: n.blob, miniatura: n.miniatura, descripcion: c.titulo, ancho: n.ancho, alto: n.alto, nombreOriginal: n.nombreOriginal, tamano: n.blob.size, creada: ahora }));
+
+  function formCompromiso(original, pre = {}) {
+    const hoy = C.hoyISO();
+    const x = original || { obraId: pre.obraId || (S.obras.find(o => o.estado === 'activa') || {}).id || '', titulo: '', descripcion: '', responsable: '', fechaInicio: pre.fecha && pre.fecha >= C.FECHA_INICIO ? pre.fecha : hoy, fechaLimite: pre.fecha && pre.fecha >= C.FECHA_INICIO ? pre.fecha : hoy, dependencias: [] };
+    const obras = S.obras.filter(o => o.estado !== 'cerrada' || o.id === x.obraId);
+    const responsables = [...new Set(S.compromisos.map(c => c.responsable).filter(Boolean))];
+    modal.abrir(original ? 'Editar compromiso' : 'Nuevo compromiso', `<form class="form" id="f-cmp" novalidate>
+      <div class="campo"><label for="c-obra">Obra *</label><select id="c-obra">${obras.map(o => `<option value="${o.id}" ${x.obraId === o.id ? 'selected' : ''}>${esc(o.nombre)}</option>`).join('')}</select></div>
+      <div class="campo"><label for="c-tit">Actividad / compromiso *</label><input id="c-tit" value="${esc(x.titulo)}" placeholder="Ej: Entregar trazado de zona de escarpe al ITO"></div>
+      <div class="campo"><label for="c-desc">Descripción del trabajo</label><textarea id="c-desc" placeholder="Alcance, ubicación, cantidades…">${esc(x.descripcion)}</textarea></div>
+      <div class="campo"><label for="c-resp">Responsable</label><input id="c-resp" list="c-resp-l" value="${esc(x.responsable)}" placeholder="Maestro, cuadrilla, subcontrato…"><datalist id="c-resp-l">${responsables.map(r => `<option value="${esc(r)}">`).join('')}</datalist></div>
+      ${original ? `<div class="nota">Fechas vigentes: ${fc(x.fechaInicio)} → ${fc(x.fechaLimite)}. Para cambiarlas use <b>Reprogramar</b> (queda registrada la fecha original).</div>`
+        : `<div class="fila"><div class="campo"><label for="c-ini">Fecha de inicio</label><input type="date" id="c-ini" value="${x.fechaInicio}" min="${C.FECHA_INICIO}"></div><div class="campo"><label for="c-lim">Fecha límite</label><input type="date" id="c-lim" value="${x.fechaLimite}" min="${C.FECHA_INICIO}"></div></div>`}
+      <div><span class="etiqueta">Debe terminar antes (dependencias)</span><div class="dep-lista" id="c-deps"></div></div>
+      ${original ? '<div class="campo"><label for="c-mot">Motivo del cambio (opcional)</label><input id="c-mot"></div>' : ''}
+      <div id="c-err"></div>
+      <div class="acciones der"><button type="button" class="btn" data-c>Cancelar</button><button class="btn btn-primario" type="submit">${original ? 'Guardar cambios' : 'Crear compromiso'}</button></div></form>`, raiz => {
+      const f = $('#f-cmp', raiz);
+      const pintarDeps = () => {
+        const ob = $('#c-obra', f).value, sel = new Set($$('input[name=dep]:checked', f).map(i => i.value).concat(f.dataset.ini ? [] : (x.dependencias || [])));
+        f.dataset.ini = '1';
+        const cand = S.compromisos.filter(c => c.obraId === ob && c.id !== (original && original.id) && !c.reprogramadoA).sort((a, b) => a.fechaLimite.localeCompare(b.fechaLimite));
+        $('#c-deps', f).innerHTML = cand.length ? cand.map(c => `<label class="sel-obra"><input type="checkbox" name="dep" value="${c.id}" ${sel.has(c.id) ? 'checked' : ''}><span class="flex1"><span class="n" style="font-size:15px">${esc(c.titulo)}</span><br><small>${P.ESTADOS[c.estado].nombre} · plazo ${fc(c.fechaLimite)}</small></span></label>`).join('') : '<div class="muted pequeno">No hay otras actividades en esta obra.</div>';
+      };
+      pintarDeps(); $('#c-obra', f).onchange = pintarDeps;
+      $('[data-c]', f).onclick = () => modal.cerrar();
+      f.onsubmit = async ev => {
+        ev.preventDefault();
+        const d = { obraId: $('#c-obra', f).value, titulo: $('#c-tit', f).value.trim(), descripcion: $('#c-desc', f).value.trim(), responsable: $('#c-resp', f).value.trim(),
+          fechaInicio: original ? original.fechaInicio : $('#c-ini', f).value, fechaLimite: original ? original.fechaLimite : $('#c-lim', f).value, dependencias: $$('input[name=dep]:checked', f).map(i => i.value) };
+        const err = P.validarCompromiso(d, S.compromisos, original && original.id);
+        if (!original && obraPorId(d.obraId) && obraPorId(d.obraId).estado === 'cerrada') err.push('La obra está cerrada');
+        if (err.length) return mostrarErrores($('#c-err', f), err);
+        const ahora = new Date().toISOString();
+        let reg;
+        if (original) {
+          const nombres = ids => (ids || []).map(i => (cmpPorId(i) || {}).titulo || '?').join(', ');
+          const cambios = C.diferencias({ ...original, obra: nombreObra(original.obraId), deps: nombres(original.dependencias) }, { ...d, obra: nombreObra(d.obraId), deps: nombres(d.dependencias) },
+            { titulo: 'Actividad', descripcion: 'Descripción', responsable: 'Responsable', obra: 'Obra', deps: 'Dependencias' });
+          if (!cambios.length) { modal.cerrar(); return; }
+          reg = { ...original, ...d, actualizada: ahora, historial: [...(original.historial || []), { ts: ahora, tipo: 'edicion', motivo: $('#c-mot', f).value.trim() || 'Edición', cambios }] };
+        } else {
+          reg = { id: C.uid('cmp'), ...d, fechaOriginal: d.fechaLimite, estado: 'programado', inicioReal: '', finReal: '', motivo: '', motivoBloqueo: '', reprogramaciones: [], evidencias: [], fotoIds: [],
+            historial: [{ ts: ahora, tipo: 'creacion', motivo: 'Compromiso creado · plazo ' + C.fechaCorta(d.fechaLimite) }], creada: ahora, actualizada: ahora };
+        }
+        await D.put('compromisos', reg);
+        await D.registrarActividad('plan', (original ? 'Compromiso editado: ' : 'Compromiso: ') + reg.titulo + ' (' + nombreObra(reg.obraId) + ') · plazo ' + fc(reg.fechaLimite), reg.id);
+        modal.cerrar(); toast(original ? 'Compromiso actualizado' : 'Compromiso creado'); refrescar();
+      };
+    });
+  }
+
+  function formEstado(c, nuevo) {
+    const hoy = C.hoyISO(), reabrir = nuevo === 'en_ejecucion' && c.estado === 'cumplido';
+    const pend = (nuevo === 'en_ejecucion' || nuevo === 'cumplido') ? P.depsPendientes(c, P.mapaDe(S.compromisos)) : [];
+    const titulo = reabrir ? 'Reabrir compromiso' : { en_ejecucion: 'Iniciar ejecución', cumplido: 'Marcar cumplido', incumplido: 'No cumplido', bloqueado: 'Bloquear', programado: 'Desbloquear' }[nuevo];
+    const defIni = c.inicioReal || (c.fechaInicio <= hoy ? c.fechaInicio : hoy);
+    let def = C.sumarDias(c.fechaLimite, 1); if (def < hoy) def = hoy;
+    const motivos = `<div class="motivos-rapidos">${MOTIVOS.map(m => `<button type="button" data-m="${esc(m)}">${esc(m)}</button>`).join('')}</div>`;
+    modal.abrir(titulo, `<form class="form" id="f-est" novalidate>
+      <div class="panel" style="padding:12px"><div class="cmp-cab">${estChip(c)}${tagObra(c.obraId)}</div><div class="cmp-tit" style="font-size:18px">${esc(c.titulo)}</div><div class="cmp-meta mono">Plazo ${fc(c.fechaLimite)}${c.fechaOriginal !== c.fechaLimite ? ' · original ' + fc(c.fechaOriginal) : ''}</div></div>
+      ${pend.length ? `<div class="error-form">Debe terminarse antes: <b>${pend.map(p => esc(p.titulo)).join(', ')}</b>. Cumpla esas actividades primero o marque este compromiso como bloqueado.</div>` : ''}
+      ${nuevo === 'en_ejecucion' && !reabrir ? `<div class="campo"><label for="e-ini">Fecha real de inicio</label><input type="date" id="e-ini" value="${defIni}" max="${hoy}"></div>` : ''}
+      ${nuevo === 'cumplido' ? `<div class="fila"><div class="campo"><label for="e-ini">Fecha real de inicio</label><input type="date" id="e-ini" value="${defIni}" max="${hoy}"></div><div class="campo"><label for="e-fin">Fecha real de finalización *</label><input type="date" id="e-fin" value="${hoy}" max="${hoy}"></div></div>` : ''}
+      ${nuevo === 'incumplido' || nuevo === 'bloqueado' || reabrir ? `<div class="campo"><label for="e-mot">${nuevo === 'incumplido' ? 'Motivo del incumplimiento *' : nuevo === 'bloqueado' ? 'Motivo del bloqueo *' : 'Motivo para reabrir *'}</label>${reabrir ? '' : motivos}<textarea id="e-mot" style="margin-top:8px"></textarea></div>` : ''}
+      ${nuevo === 'incumplido' ? `<div class="fila"><div class="campo"><label for="e-nueva">Nueva fecha comprometida *</label><input type="date" id="e-nueva" value="${def}" min="${hoy}"></div><div class="campo"><label for="e-nini">Nuevo inicio</label><input type="date" id="e-nini" value="${def}"></div></div>
+        <div class="nota">El compromiso queda <b>incumplido</b> en su fecha (cuenta en el % de cumplimiento) y se crea su continuación con la nueva fecha, conservando la fecha original ${fc(c.fechaOriginal)}.</div>` : ''}
+      ${!reabrir ? `<div class="campo"><label for="e-obs">Observaciones</label><textarea id="e-obs" placeholder="Detalle, mediciones, acuerdos…"></textarea></div>${nuevo !== 'programado' && nuevo !== 'en_ejecucion' ? htmlFotos('e') : ''}` : ''}
+      <div id="e-err"></div>
+      <div class="acciones der"><button type="button" class="btn" data-c>Cancelar</button><button class="btn ${nuevo === 'incumplido' ? 'btn-peligro' : nuevo === 'cumplido' ? 'btn-ok' : 'btn-primario'}" type="submit" id="e-ok">${titulo}</button></div></form>`, raiz => {
+      const f = $('#f-est', raiz);
+      $('[data-c]', f).onclick = () => modal.cerrar();
+      $$('[data-m]', f).forEach(b => b.onclick = () => { const t = $('#e-mot', f); t.value = t.value ? t.value + '. ' + b.dataset.m : b.dataset.m; t.focus(); });
+      const nuevas = $('#e-cam', f) ? selectorFotos(f, 'e') : [];
+      const nv = $('#e-nueva', f), ni = $('#e-nini', f); if (nv && ni) nv.onchange = () => { if (!ni.value || ni.value > nv.value || ni.value === def) ni.value = nv.value; };
+      f.onsubmit = async ev => {
+        ev.preventDefault();
+        const val = id => { const e = $(id, f); return e ? e.value.trim() : ''; };
+        const d = { inicioReal: val('#e-ini'), finReal: val('#e-fin'), motivo: val('#e-mot'), nuevaFecha: val('#e-nueva'), nuevoInicio: val('#e-nini'), obs: val('#e-obs') };
+        const err = P.validarTransicion(c, nuevo, d, S.compromisos, hoy);
+        if (err.length) return mostrarErrores($('#e-err', f), err);
+        $('#e-ok', f).disabled = true;
+        try { await aplicarEstado(c, nuevo, d, nuevas); } catch (e) { $('#e-ok', f).disabled = false; return mostrarErrores($('#e-err', f), ['No se pudo guardar: ' + e.message]); }
+        modal.cerrar(); toast({ cumplido: 'Compromiso cumplido', incumplido: 'Incumplimiento registrado y reprogramado al ' + fc(d.nuevaFecha), bloqueado: 'Compromiso bloqueado', programado: 'Compromiso desbloqueado', en_ejecucion: reabrir ? 'Compromiso reabierto' : 'Ejecución iniciada' }[nuevo], nuevo === 'incumplido' ? 'warn' : 'ok');
+        refrescar();
+      };
+    });
+  }
+  async function aplicarEstado(c, nuevo, d, nuevas) {
+    const ahora = new Date().toISOString(), hoy = C.hoyISO();
+    const fotos = regFotos(nuevas, c, d.finReal || hoy, ahora);
+    const reg = { ...c, actualizada: ahora, historial: [...(c.historial || [])], evidencias: [...(c.evidencias || [])], fotoIds: [...(c.fotoIds || []), ...fotos.map(x => x.id)] };
+    if (d.obs || fotos.length) reg.evidencias.push({ id: C.uid('ev'), ts: ahora, fecha: hoy, texto: d.obs || '', fotoIds: fotos.map(x => x.id), contexto: c.estado === 'cumplido' && nuevo === 'en_ejecucion' ? 'Reapertura' : P.ESTADOS[nuevo].nombre });
+    let cont = null, mot = '';
+    if (nuevo === 'en_ejecucion' && c.estado === 'cumplido') { reg.estado = 'en_ejecucion'; reg.finReal = ''; mot = 'Reabierto: ' + d.motivo; }
+    else if (nuevo === 'en_ejecucion') { reg.estado = 'en_ejecucion'; reg.inicioReal = d.inicioReal || hoy; reg.motivoBloqueo = ''; mot = 'Inicio de ejecución el ' + C.fechaCorta(reg.inicioReal); }
+    else if (nuevo === 'cumplido') { reg.estado = 'cumplido'; reg.inicioReal = d.inicioReal || c.inicioReal || d.finReal; reg.finReal = d.finReal; reg.motivoBloqueo = ''; mot = 'Cumplido el ' + C.fechaCorta(d.finReal); }
+    else if (nuevo === 'bloqueado') { reg.estadoPrevio = c.estado; reg.estado = 'bloqueado'; reg.motivoBloqueo = d.motivo; mot = 'Bloqueado: ' + d.motivo; }
+    else if (nuevo === 'programado') { reg.estado = c.estadoPrevio === 'en_ejecucion' ? 'en_ejecucion' : 'programado'; reg.motivoBloqueo = ''; mot = 'Desbloqueado'; }
+    else if (nuevo === 'incumplido') {
+      const contId = C.uid('cmp');
+      Object.assign(reg, { estado: 'incumplido', motivo: d.motivo, nuevaFecha: d.nuevaFecha, fechaMarca: hoy, reprogramadoA: contId });
+      mot = 'No cumplido: ' + d.motivo + ' · nueva fecha ' + C.fechaCorta(d.nuevaFecha);
+      cont = { id: contId, obraId: c.obraId, titulo: c.titulo, descripcion: c.descripcion, responsable: c.responsable, dependencias: [...(c.dependencias || [])],
+        fechaInicio: d.nuevoInicio && d.nuevoInicio <= d.nuevaFecha ? d.nuevoInicio : d.nuevaFecha, fechaLimite: d.nuevaFecha, fechaOriginal: c.fechaOriginal || c.fechaLimite, origenId: c.id,
+        estado: c.estado === 'en_ejecucion' ? 'en_ejecucion' : 'programado', inicioReal: c.estado === 'en_ejecucion' ? (c.inicioReal || '') : '', finReal: '', motivo: '', motivoBloqueo: '',
+        reprogramaciones: [], evidencias: [], fotoIds: [], historial: [{ ts: ahora, tipo: 'creacion', motivo: 'Reprogramado por incumplimiento del ' + C.fechaCorta(c.fechaLimite) + ': ' + d.motivo }], creada: ahora, actualizada: ahora };
+    }
+    reg.historial.push({ ts: ahora, tipo: nuevo, de: c.estado, motivo: mot + (d.obs ? ' · ' + d.obs : '') + (fotos.length ? ' · ' + fotos.length + ' foto(s)' : '') });
+    await D.tx(['compromisos', 'fotos'], 'readwrite', t => { t.objectStore('compromisos').put(reg); if (cont) t.objectStore('compromisos').put(cont); fotos.forEach(x => t.objectStore('fotos').put(x)); });
+    await D.registrarActividad('plan', nombreObra(c.obraId) + ': "' + c.titulo + '" → ' + P.ESTADOS[reg.estado].nombre + (nuevo === 'incumplido' ? ' (' + d.motivo + '; nueva fecha ' + fc(d.nuevaFecha) + ')' : ''), c.id);
+    return { reg, cont };
+  }
+  function formReprogramar(c) {
+    const hoy = C.hoyISO();
+    modal.abrir('Reprogramar', `<form class="form" id="f-rep" novalidate>
+      <div class="nota">Fechas vigentes ${fc(c.fechaInicio)} → ${fc(c.fechaLimite)} · fecha original ${fc(c.fechaOriginal)} (se conserva).</div>
+      <div class="fila"><div class="campo"><label for="r-ini">Nuevo inicio</label><input type="date" id="r-ini" value="${c.fechaInicio}"></div><div class="campo"><label for="r-lim">Nueva fecha límite</label><input type="date" id="r-lim" value="${c.fechaLimite}" min="${hoy}"></div></div>
+      <div class="campo"><label for="r-mot">Motivo *</label><div class="motivos-rapidos">${MOTIVOS.map(m => `<button type="button" data-m="${esc(m)}">${esc(m)}</button>`).join('')}</div><textarea id="r-mot" style="margin-top:8px"></textarea></div>
+      <div id="r-err"></div><div class="acciones der"><button type="button" class="btn" data-c>Cancelar</button><button class="btn btn-primario" type="submit">Reprogramar</button></div></form>`, raiz => {
+      const f = $('#f-rep', raiz); $('[data-c]', f).onclick = () => modal.cerrar();
+      $$('[data-m]', f).forEach(b => b.onclick = () => { const t = $('#r-mot', f); t.value = t.value ? t.value + '. ' + b.dataset.m : b.dataset.m; });
+      f.onsubmit = async ev => {
+        ev.preventDefault();
+        const ini = $('#r-ini', f).value, lim = $('#r-lim', f).value, mot = $('#r-mot', f).value.trim();
+        const err = P.validarReprogramacion(c, ini, lim, mot, hoy);
+        if (err.length) return mostrarErrores($('#r-err', f), err);
+        const ahora = new Date().toISOString();
+        const reg = { ...c, fechaInicio: ini, fechaLimite: lim, actualizada: ahora, reprogramaciones: [...(c.reprogramaciones || []), { ts: ahora, deInicio: c.fechaInicio, deLimite: c.fechaLimite, aInicio: ini, aLimite: lim, motivo: mot }],
+          historial: [...(c.historial || []), { ts: ahora, tipo: 'reprogramacion', motivo: 'Reprogramado: ' + mot, cambios: C.diferencias(c, { fechaInicio: ini, fechaLimite: lim }, { fechaInicio: 'Inicio', fechaLimite: 'Fecha límite' }) }] };
+        await D.put('compromisos', reg);
+        await D.registrarActividad('plan', '"' + c.titulo + '" reprogramado al ' + fc(lim) + ': ' + mot, c.id);
+        modal.cerrar(); toast('Reprogramado al ' + fc(lim)); refrescar();
+      };
+    });
+  }
+  function formEvidencia(c) {
+    modal.abrir('Agregar evidencia', `<form class="form" id="f-ev" novalidate><div class="campo"><label for="v-obs">Observación</label><textarea id="v-obs" placeholder="Avance, mediciones, conversaciones con el ITO…"></textarea></div>${htmlFotos('v')}
+      <div id="v-err"></div><div class="acciones der"><button type="button" class="btn" data-c>Cancelar</button><button class="btn btn-primario" type="submit" id="v-ok">Guardar evidencia</button></div></form>`, raiz => {
+      const f = $('#f-ev', raiz); $('[data-c]', f).onclick = () => modal.cerrar();
+      const nuevas = selectorFotos(f, 'v');
+      f.onsubmit = async ev => {
+        ev.preventDefault();
+        const txt = $('#v-obs', f).value.trim();
+        if (!txt && !nuevas.length) return mostrarErrores($('#v-err', f), ['Escriba una observación o agregue una fotografía']);
+        const ahora = new Date().toISOString(), hoy = C.hoyISO(), fotos = regFotos(nuevas, c, hoy, ahora);
+        const reg = { ...c, actualizada: ahora, fotoIds: [...(c.fotoIds || []), ...fotos.map(x => x.id)], evidencias: [...(c.evidencias || []), { id: C.uid('ev'), ts: ahora, fecha: hoy, texto: txt, fotoIds: fotos.map(x => x.id), contexto: 'Evidencia' }],
+          historial: [...(c.historial || []), { ts: ahora, tipo: 'evidencia', motivo: 'Evidencia agregada' + (fotos.length ? ' · ' + fotos.length + ' foto(s)' : '') }] };
+        $('#v-ok', f).disabled = true;
+        try { await D.tx(['compromisos', 'fotos'], 'readwrite', t => { t.objectStore('compromisos').put(reg); fotos.forEach(x => t.objectStore('fotos').put(x)); }); }
+        catch (e) { $('#v-ok', f).disabled = false; return mostrarErrores($('#v-err', f), ['No se pudo guardar: ' + e.message]); }
+        await D.registrarActividad('plan', 'Evidencia en "' + c.titulo + '"' + (fotos.length ? ' · ' + fotos.length + ' foto(s)' : ''), c.id);
+        modal.cerrar(); toast('Evidencia guardada'); refrescar();
+      };
+    });
+  }
+
   RUTAS.mas = async () => {
     const g = C.saldoGlobal(S.jornadas, S.pagos), act = S.obras.filter(o => o.estado === 'activa').length;
     const nf = S.bitacora.reduce((s, b) => s + (b.fotoIds || []).length, 0);
     vista().innerHTML = `<div class="menu-mas">
+      <a href="#/plan" style="--mc:var(--laser)">${ic.plan.replace('<svg ', '<svg class="ic-g" ')}<div><b>Plan</b><small>Compromisos y cumplimiento</small></div><span class="dato">${(r => r.pct == null ? '—' : r.pct + '%')(OC.plan.cumplimiento(S.compromisos, { desde: C.inicioSemana(C.hoyISO()), hasta: C.finSemana(C.hoyISO()) }, C.hoyISO()))}</span></a>
+      <a href="#/asistencia" style="--mc:var(--amber)">${ic.asistencia.replace('<svg ', '<svg class="ic-g" ')}<div><b>Asistencia</b><small>Jornadas, horas y calendario</small></div><span class="dato">${S.jornadas.filter(j => !j.anulada && C.mesDe(j.fecha) === C.mesDe(C.hoyISO())).length} este mes</span></a>
       <a href="#/obras" style="--mc:var(--amber)">${ic.obras.replace('<svg ', '<svg class="ic-g" ')}<div><b>Obras</b><small>Fichas, partidas, avances y fotos</small></div><span class="dato">${act} activas</span></a>
       <a href="#/finanzas" style="--mc:var(--bad)">${ic.finanzas.replace('<svg ', '<svg class="ic-g" ')}<div><b>Finanzas</b><small>Pagos, abonos y saldos</small></div><span class="dato">${C.clp(g.pendiente)}</span></a>
       <a href="#/informes" style="--mc:var(--laser)">${ic.informes.replace('<svg ', '<svg class="ic-g" ')}<div><b>Informes</b><small>PDF y CSV listos para enviar</small></div><span class="dato">5 tipos</span></a>

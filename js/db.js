@@ -3,8 +3,8 @@
 (function (root) {
   'use strict';
   const DB_NAME = 'obra-control';
-  const DB_VERSION = 1;
-  const STORES = ['obras', 'jornadas', 'pagos', 'bitacora', 'fotos', 'tarifas', 'actividad', 'meta'];
+  const DB_VERSION = 2;
+  const STORES = ['obras', 'jornadas', 'pagos', 'bitacora', 'fotos', 'tarifas', 'actividad', 'meta', 'compromisos'];
   let _db = null;
 
   function abrir() {
@@ -23,7 +23,11 @@
           const a = db.createObjectStore('actividad', { keyPath: 'id' }); a.createIndex('ts', 'ts');
           db.createObjectStore('meta', { keyPath: 'clave' });
         }
-        // Futuras versiones: if (old < 2) { ... solo agregar ... }
+        if (old < 2) {
+          // v1.2: Planificación y cumplimiento (solo agrega un almacén; no toca los existentes)
+          const c = db.createObjectStore('compromisos', { keyPath: 'id' }); c.createIndex('obraId', 'obraId'); c.createIndex('fechaLimite', 'fechaLimite');
+        }
+        // Futuras versiones: if (old < 3) { ... solo agregar ... }
       };
       req.onsuccess = () => {
         _db = req.result;

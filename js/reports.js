@@ -7,7 +7,8 @@
     { id: 'remuneraciones', nombre: 'Informe de remuneraciones' },
     { id: 'obra', nombre: 'Informe individual por obra', requiereObra: true },
     { id: 'actividades', nombre: 'Historial de actividades (bitácora)' },
-    { id: 'fotos', nombre: 'Registro fotográfico' }
+    { id: 'fotos', nombre: 'Registro fotográfico' },
+    { id: 'cumplimiento', nombre: 'Informe de cumplimiento' }
   ];
   const nom = (S, id) => (S.obras.find(o => o.id === id) || {}).nombre || '(obra eliminada)';
   const enRango = (f, st) => f >= st.desde && f <= st.hasta;
@@ -82,6 +83,19 @@
           { titulo: 'Resolución', valor: f => f.ancho + 'x' + f.alto }, { titulo: 'Tamaño (KB)', valor: f => Math.round(f.tamano / 1024), num: true }, { titulo: 'Archivo original', valor: 'nombreOriginal' }],
         resumen: [['Fotografías', String(fotos.length)], ['Tamaño total', (fotos.reduce((s, f) => s + f.tamano, 0) / 1048576).toFixed(1) + ' MB']] };
     }
+    if (st.tipo === 'cumplimiento') {
+      const P = root.OC.plan, hoy = C.hoyISO(), L = S.compromisos || [];
+      const lista = L.filter(c => enRango(c.fechaLimite, st) && (!st.obra || c.obraId === st.obra)).sort((a, b) => a.fechaLimite.localeCompare(b.fechaLimite) || a.obraId.localeCompare(b.obraId));
+      const r = P.cumplimiento(L, { desde: st.desde, hasta: st.hasta, obraId: st.obra }, hoy);
+      const porObra = S.obras.map(o => ({ obra: o.nombre, ...P.cumplimiento(L, { desde: st.desde, hasta: st.hasta, obraId: o.id }, hoy) })).filter(x => x.total);
+      const motivos = lista.filter(c => c.estado === 'incumplido' || c.estado === 'bloqueado');
+      return { ...base, filas: lista, porObra, motivos,
+        columnas: [{ titulo: 'Fecha límite', valor: 'fechaLimite', fmt: 'fecha' }, { titulo: 'Obra', valor: c => nom(S, c.obraId) }, { titulo: 'Actividad', valor: 'titulo' },
+          { titulo: 'Responsable', valor: 'responsable' }, { titulo: 'Estado', valor: c => P.ESTADOS[c.estado].nombre + (P.esAtrasado(c, hoy) ? ' (atrasado)' : '') },
+          { titulo: 'Fin real', valor: c => C.fechaCorta(c.finReal) }, { titulo: 'Días retraso', valor: c => P.diasRetraso(c, hoy), num: true },
+          { titulo: 'Fecha original', valor: c => C.fechaCorta(c.fechaOriginal) }, { titulo: 'Motivo / observación', valor: c => c.motivo || c.motivoBloqueo || '' }],
+        resumen: [['Cumplimiento', r.pct == null ? '—' : r.pct + '%'], ['Cumplidos / vencidos', r.cumplidos + ' / ' + r.evaluables], ['En plazo', r.pctPlazo == null ? '—' : r.pctPlazo + '%'], ['Atrasados', String(r.atrasados)], ['Incumplidos', String(r.incumplidos)]] };
+    }
     throw new Error('Tipo de informe desconocido');
   }
 
@@ -109,7 +123,12 @@
         { titulo: 'Pendiente resuelto', valor: b => b.pendienteResuelto ? 'Sí' : '' }, { titulo: 'Fotos', valor: b => (b.fotoIds || []).length }]],
       obras: [S.obras, [{ titulo: 'ID', valor: 'id' }, { titulo: 'Nombre', valor: 'nombre' }, { titulo: 'Código', valor: 'codigo' }, { titulo: 'Descripción', valor: 'descripcion' }, { titulo: 'Dirección', valor: 'direccion' },
         { titulo: 'Comuna', valor: 'comuna' }, { titulo: 'Responsable', valor: 'responsable' }, { titulo: 'Estado', valor: 'estado' }, { titulo: 'Tipo tarifa', valor: 'tipoTarifa' },
-        { titulo: 'Inicio', valor: o => C.fechaCorta(o.fechaInicio) }, { titulo: 'Cierre', valor: o => C.fechaCorta(o.fechaCierre) }, { titulo: 'Partidas', valor: o => (o.partidas || []).length }]]
+        { titulo: 'Inicio', valor: o => C.fechaCorta(o.fechaInicio) }, { titulo: 'Cierre', valor: o => C.fechaCorta(o.fechaCierre) }, { titulo: 'Partidas', valor: o => (o.partidas || []).length }]],
+      compromisos: [S.compromisos || [], [{ titulo: 'ID', valor: 'id' }, { titulo: 'Obra', valor: c => nom(S, c.obraId) }, { titulo: 'Actividad', valor: 'titulo' }, { titulo: 'Descripción', valor: 'descripcion' },
+        { titulo: 'Responsable', valor: 'responsable' }, { titulo: 'Inicio', valor: c => C.fechaCorta(c.fechaInicio) }, { titulo: 'Fecha límite', valor: c => C.fechaCorta(c.fechaLimite) },
+        { titulo: 'Fecha original', valor: c => C.fechaCorta(c.fechaOriginal) }, { titulo: 'Estado', valor: 'estado' }, { titulo: 'Inicio real', valor: c => C.fechaCorta(c.inicioReal) },
+        { titulo: 'Fin real', valor: c => C.fechaCorta(c.finReal) }, { titulo: 'Motivo', valor: c => c.motivo || c.motivoBloqueo || '' }, { titulo: 'Reprogramaciones', valor: c => (c.reprogramaciones || []).length },
+        { titulo: 'Depende de', valor: c => (c.dependencias || []).map(id => ((S.compromisos || []).find(x => x.id === id) || {}).titulo || '').join(' | ') }, { titulo: 'Fotos', valor: c => (c.fotoIds || []).length }]]
     };
     const [filas, cols] = defs[tabla];
     return { blob: new Blob([C.aCSV(filas, cols)], { type: 'text/csv;charset=utf-8' }), nombre: 'obra-control_tabla_' + tabla + '_' + C.hoyISO() + '.csv' };
@@ -133,7 +152,7 @@
     await cargarJsPDF();
     const inf = await generar(st, S);
     const { jsPDF } = root.jspdf;
-    const ancho = st.tipo === 'actividades' || st.tipo === 'asistencia';
+    const ancho = st.tipo === 'actividades' || st.tipo === 'asistencia' || st.tipo === 'cumplimiento';
     const doc = new jsPDF({ orientation: ancho ? 'landscape' : 'portrait', unit: 'mm', format: 'a4' });
     const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 12;
     const AMBAR = [245, 179, 1], OSCURO = [19, 27, 36];
@@ -197,6 +216,15 @@
       tabla('Visitas (jornadas)', inf.columnas, inf.filas);
       tabla('Avances y observaciones', [{ titulo: 'Fecha', valor: 'fecha', fmt: 'fecha' }, { titulo: 'Avance', valor: a => a.porcentaje != null ? a.porcentaje + '%' : '' }, { titulo: 'Detalle', valor: 'texto' }], inf.avances);
       tabla('Bitácora de terreno', [{ titulo: 'Fecha', valor: 'fecha', fmt: 'fecha' }, { titulo: 'Actividades', valor: 'actividades' }, { titulo: 'Entregas', valor: 'entregas' }, { titulo: 'Mediciones', valor: 'mediciones' }, { titulo: 'Problemas', valor: 'problemas' }, { titulo: 'Pendientes', valor: b => b.pendientes ? b.pendientes + (b.pendienteResuelto ? ' [RESUELTO]' : '') : '' }, { titulo: 'Fotos', valor: b => (b.fotoIds || []).length, num: true }], inf.bits);
+    } else if (st.tipo === 'cumplimiento') {
+      tabla('Cumplimiento por obra', [{ titulo: 'Obra', valor: 'obra' }, { titulo: 'Compromisos', valor: 'total', num: true }, { titulo: 'Vencidos', valor: 'evaluables', num: true },
+        { titulo: 'Cumplidos', valor: 'cumplidos', num: true }, { titulo: '% cumplimiento', valor: x => x.pct == null ? '-' : x.pct + '%', num: true }, { titulo: '% en plazo', valor: x => x.pctPlazo == null ? '-' : x.pctPlazo + '%', num: true },
+        { titulo: 'Atrasados', valor: 'atrasados', num: true }, { titulo: 'Incumplidos', valor: 'incumplidos', num: true }], inf.porObra);
+      tabla('Detalle de compromisos', inf.columnas, inf.filas);
+      tabla('Motivos de incumplimiento y bloqueo', [{ titulo: 'Fecha', valor: 'fechaLimite', fmt: 'fecha' }, { titulo: 'Obra', valor: c => nom(S, c.obraId) }, { titulo: 'Actividad', valor: 'titulo' },
+        { titulo: 'Estado', valor: c => root.OC.plan.ESTADOS[c.estado].nombre }, { titulo: 'Motivo', valor: c => c.motivo || c.motivoBloqueo || '' }, { titulo: 'Nueva fecha', valor: c => C.fechaCorta(c.nuevaFecha) }], inf.motivos);
+      doc.setFontSize(8); doc.setTextColor(110, 120, 130);
+      doc.text(pdfTxt('Cumplimiento = compromisos cumplidos / compromisos con fecha límite vencida o cerrados en el período. Un compromiso incumplido queda registrado en su fecha y su continuación se evalúa en la nueva fecha comprometida.'), M, Math.min(y, H - 18), { maxWidth: W - 2 * M });
     } else if (st.tipo === 'fotos') {
       tabla('Índice de fotografías', inf.columnas, inf.filas);
       // 2 fotografías por página

@@ -1,10 +1,10 @@
 /* OBRA CONTROL — Service Worker
    Solo almacena en caché los archivos de la app. Los datos viven en IndexedDB y
    NO se tocan al actualizar: cambiar VERSION solo renueva el código. */
-const VERSION = 'obra-control-v1.1.0';
+const VERSION = 'obra-control-v1.2.0';
 const ARCHIVOS = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
-  './js/core.js', './js/db.js', './js/reports.js', './js/app.js',
+  './js/core.js', './js/plan.js', './js/db.js', './js/reports.js', './js/app.js',
   './vendor/jspdf.umd.min.js', './vendor/jspdf.plugin.autotable.min.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
   './fonts/barlow-condensed-latin-600-normal.woff2', './fonts/barlow-condensed-latin-700-normal.woff2',

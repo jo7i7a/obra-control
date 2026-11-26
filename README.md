@@ -1,4 +1,4 @@
-# OBRA CONTROL v1.1.0
+# OBRA CONTROL v1.2.0
 
 Aplicación web progresiva (PWA) para control de asistencia, bitácora de terreno, obras y remuneraciones.
 HTML + CSS + JavaScript puro. Datos en IndexedDB del teléfono. Funciona sin conexión. Sin servicios de pago.
@@ -63,3 +63,16 @@ elimina la información del teléfono: sin respaldo no se puede recuperar.
 - Anular conserva el registro y su historial.
 - Saldo pendiente = total devengado − total recibido. Los pagos se aplican a las jornadas
   más antiguas primero para mostrar qué días están pagados, parciales o pendientes.
+
+## Planificación y cumplimiento (v1.2)
+
+- Compromisos por obra con fecha de inicio, fecha límite, responsable, descripción y dependencias.
+- Estados: Programado, En ejecución, Cumplido, Incumplido y Bloqueado.
+- No cumplido exige motivo y nueva fecha: el compromiso queda incumplido en su fecha y se crea su
+  continuación enlazada, conservando la fecha original.
+- Reprogramar (antes de vencer) exige motivo y guarda el historial; un compromiso vencido debe
+  registrarse como no cumplido.
+- Un compromiso no puede iniciarse ni cumplirse si sus dependencias no están cumplidas.
+- Cumplimiento = cumplidos / compromisos vencidos o cerrados del período (también se informa % en plazo).
+- Evidencia con fotografías y observaciones. Informe de cumplimiento PDF/CSV por obra y período.
+- Base de datos v2: solo agrega el almacén `compromisos`; los datos existentes no se modifican.
