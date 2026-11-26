@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const C = OC.core, D = OC.db;
-  const APP_VERSION = '1.0.1';
+  const APP_VERSION = '1.1.0';
   const S = { obras: [], jornadas: [], pagos: [], tarifas: [], bitacora: [], persistente: false, ultimoRespaldo: null };
   const UI = { asis: { modo: 'dia', fecha: C.hoyISO() }, fin: { tab: 'resumen' }, bitFiltro: '', obraTab: 'resumen' };
   let urlsActivas = [];
@@ -54,27 +54,156 @@
   }
 
   // ---------------- Iconos ----------------
+  const sv = (p, extra = '') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" ${extra}>${p}</svg>`;
   const ic = {
-    inicio: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z"/></svg>',
-    asistencia: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M9 16l2 2 4-4"/></svg>',
-    bitacora: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h12l4 4v12H4z"/><path d="M8 12h8M8 16h5M15 4v5h5"/></svg>',
-    finanzas: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>',
-    mas: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>',
-    obras: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 20h20M5 20V9l7-5 7 5v11M9 20v-6h6v6"/></svg>',
-    informes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>',
-    respaldo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>',
+    inicio: sv('<circle cx="12" cy="12" r="8"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/>'),
+    asistencia: sv('<rect x="3" y="4.5" width="18" height="16.5" rx="2.5"/><path d="M16 2.5v4M8 2.5v4M3 10h18M8.5 15.5l2.2 2.2 4.8-4.8"/>'),
+    bitacora: sv('<path d="M5 3.5h10l4 4V20.5H5z"/><path d="M14.5 3.5V8H19"/><circle cx="12" cy="14" r="3"/><path d="M8.5 11h1"/>'),
+    finanzas: sv('<path d="M3 20.5h18"/><path d="M6 17V11M10.5 17V7M15 17v-4M19.5 17V5"/>'),
+    obras: sv('<path d="M3 21h18M5 21V10l7-5 7 5v11"/><path d="M9.5 21v-5.5h5V21M12 5V2.5"/>'),
+    informes: sv('<path d="M6 2.5h9l4 4v15H6z"/><path d="M14.5 2.5V7H19M9 17v-3M12 17v-6M15 17v-4"/>'),
+    respaldo: sv('<ellipse cx="12" cy="5.5" rx="7.5" ry="3"/><path d="M4.5 5.5v13c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3v-13M4.5 12c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3"/>'),
+    mas: sv('<rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/>'),
+    plus: sv('<path d="M12 5v14M5 12h14"/>', 'stroke-width="2.6"'),
+    camara: sv('<path d="M3 8.5A2 2 0 0 1 5 6.5h2.2l1.6-2.5h6.4l1.6 2.5H19a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.6"/>'),
+    entrada: sv('<circle cx="12" cy="12" r="9"/><path d="M10 8.5l4.5 3.5-4.5 3.5z" fill="currentColor"/>'),
+    salida: sv('<circle cx="12" cy="12" r="9"/><rect x="9" y="9" width="6" height="6" rx="1" fill="currentColor"/>'),
+    pago: sv('<rect x="2.5" y="6" width="19" height="13" rx="2.5"/><circle cx="12" cy="12.5" r="2.8"/><path d="M6 9.5h.01M18 15.5h.01"/>'),
+    regla: sv('<path d="M3 16.5L16.5 3l4.5 4.5L7.5 21z"/><path d="M7 12.5l2 2M10 9.5l2 2M13 6.5l2 2"/>'),
+    martillo: sv('<path d="M14 6l4 4M4 20l9-9"/><path d="M12.5 4.5l3-1.5 5.5 5.5-1.5 3z"/>'),
+    alerta: sv('<path d="M12 3.5l9.5 16.5h-19z"/><path d="M12 10v4.5M12 17.5h.01"/>'),
+    pendiente: sv('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>'),
+    check: sv('<path d="M4.5 12.5l5 5 10-11"/>'),
+    lista: sv('<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>'),
+    foto: sv('<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5L5 20"/>'),
+    vacio: sv('<circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18" stroke-dasharray="2 3"/>'),
+    sistema: sv('<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>'),
+    tarifa: sv('<path d="M19 5L5 19"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/>'),
   };
-  const NAV = [
-    { r: 'inicio', t: 'Inicio' }, { r: 'asistencia', t: 'Asistencia' }, { r: 'obras', t: 'Obras', lateral: true },
-    { r: 'bitacora', t: 'Bitácora' }, { r: 'finanzas', t: 'Finanzas' }, { r: 'informes', t: 'Informes', lateral: true },
-    { r: 'respaldo', t: 'Respaldo', lateral: true }, { r: 'mas', t: 'Más', inferior: true }
-  ];
+  const NAV_LAT = [['Operación', ['inicio', 'asistencia', 'bitacora']], ['Gestión', ['obras', 'finanzas', 'informes']], ['Sistema', ['respaldo']]];
+  const NOMBRES = { inicio: 'Panel', asistencia: 'Asistencia', obras: 'Obras', bitacora: 'Bitácora', finanzas: 'Finanzas', informes: 'Informes', respaldo: 'Respaldo', mas: 'Más' };
   function pintarNav(ruta) {
     const activa = { obra: 'obras', entrada: 'bitacora' }[ruta] || ruta;
-    const enMas = ['obras', 'informes', 'respaldo'].includes(activa);
-    $('#nav-lateral').innerHTML = NAV.filter(n => !n.inferior).map(n => `<a href="#/${n.r}" class="${n.r === activa ? 'activo' : ''}">${ic[n.r]}<span>${n.t}</span></a>`).join('');
-    $('#nav-inferior').innerHTML = NAV.filter(n => !n.lateral).map(n => `<a href="#/${n.r}" class="${(n.r === activa || (n.r === 'mas' && enMas)) ? 'activo' : ''}">${ic[n.r]}<span>${n.t}</span></a>`).join('');
+    const g = C.saldoGlobal(S.jornadas, S.pagos);
+    $('#nav-lateral').innerHTML = NAV_LAT.map(([grupo, rs]) => `<div class="side-grupo">${grupo}</div>` + rs.map(r =>
+      `<a href="#/${r}" class="${r === activa ? 'activo' : ''}">${ic[r]}<span>${NOMBRES[r]}</span>${r === 'finanzas' && g.pendiente ? `<span class="badge">${C.clp(g.pendiente)}</span>` : ''}</a>`).join('')).join('');
+    const enCurso = (() => { const j = jornadaDe(C.hoyISO()); return j && !j.salida; })();
+    const it = r => `<a href="#/${r}" class="${r === activa || (r === 'inicio' && activa === 'mas' && false) ? 'activo' : ''}">${ic[r]}<span>${NOMBRES[r]}</span></a>`;
+    $('#nav-inferior').innerHTML = it('inicio') + it('asistencia') + `<button class="fab ${enCurso ? 'en-curso' : ''}" id="fab" type="button" aria-label="Acciones rápidas">${ic.plus}</button>` + it('bitacora') + it('finanzas');
+    $('#fab').onclick = abrirHoja;
   }
+
+  // ---------------- Gráficos y motivos visuales (solo presentación) ----------------
+  function semilla(s) { let h = 2166136261; for (const c of String(s)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return () => { h = Math.imul(h ^ (h >>> 15), 2246822507) ^ Math.imul(h ^ (h >>> 13), 3266489909); return ((h >>>= 0) % 10000) / 10000; }; }
+  // Curvas de nivel únicas por obra (como un plano topográfico)
+  function contornos(seed, color = '#36d6f0', fondo = true) {
+    const r = semilla(seed), cx = 150 + r() * 90, cy = 85 + r() * 60, fa = r() * 6.28, fb = r() * 6.28, a1 = .13 + r() * .1, a2 = .05 + r() * .06;
+    let p = '';
+    for (let k = 1; k <= 12; k++) {
+      const R = k * 15; let d = '';
+      for (let i = 0; i <= 64; i++) {
+        const t = i / 64 * Math.PI * 2, rr = R * (1 + a1 * Math.sin(3 * t + fa + k * .2) + a2 * Math.sin(5 * t + fb - k * .1));
+        d += (i ? 'L' : 'M') + (cx + rr * Math.cos(t)).toFixed(1) + ' ' + (cy + rr * .72 * Math.sin(t)).toFixed(1);
+      }
+      const mayor = k % 4 === 0;
+      p += `<path d="${d}Z" fill="none" stroke="${color}" stroke-opacity="${mayor ? .6 : .24}" stroke-width="${mayor ? 1.4 : .8}"/>`;
+    }
+    const grid = fondo ? `<rect width="320" height="200" fill="#0b1117"/><path d="${Array.from({ length: 11 }, (_, i) => `M${i * 32} 0V200`).join('')}${Array.from({ length: 7 }, (_, i) => `M0 ${i * 32}H320`).join('')}" stroke="#ffffff" stroke-opacity=".04"/>` : '';
+    return `<svg class="contornos" viewBox="0 0 320 200" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${grid}${p}<path d="M${(cx - 9).toFixed(1)} ${cy.toFixed(1)}h18M${cx.toFixed(1)} ${(cy - 9).toFixed(1)}v18" stroke="#f7b32b" stroke-width="1.4"/><circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3" fill="none" stroke="#f7b32b" stroke-width="1.2"/></svg>`;
+  }
+  function anillo(pct, size = 56, color = '#f7b32b', etiqueta) {
+    const h = size / 2, r = h - 5, c = 2 * Math.PI * r, p = Math.max(0, Math.min(100, Number(pct) || 0));
+    const txt = etiqueta != null ? etiqueta : (pct == null ? '—' : Math.round(p) + '%');
+    return `<svg class="anillo" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" role="img" aria-label="${esc(txt)}"><circle cx="${h}" cy="${h}" r="${r}" fill="rgba(8,11,15,.72)" stroke="rgba(255,255,255,.1)" stroke-width="5"/>
+      <circle cx="${h}" cy="${h}" r="${r}" fill="none" style="stroke:${color}" stroke-width="5" stroke-linecap="round" stroke-dasharray="${(c * p / 100).toFixed(2)} ${c.toFixed(2)}" transform="rotate(-90 ${h} ${h})"/>
+      <text x="${h}" y="${h}" text-anchor="middle" dominant-baseline="central" font-family="JetBrains Mono, monospace" font-weight="700" font-size="${(size * .23).toFixed(1)}" fill="#e8eef5">${esc(txt)}</text></svg>`;
+  }
+  function donut(partes, size, centro, sub) {
+    const h = size / 2, r = h - 9, c = 2 * Math.PI * r, total = partes.reduce((s, p) => s + p.v, 0) || 1;
+    let off = 0;
+    const arcos = partes.filter(p => p.v > 0).map(p => { const l = c * p.v / total; const a = `<circle cx="${h}" cy="${h}" r="${r}" fill="none" stroke="${p.c}" stroke-width="12" stroke-dasharray="${l.toFixed(2)} ${(c - l).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 ${h} ${h})"/>`; off += l; return a; }).join('');
+    return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" role="img" aria-label="${esc(centro)} ${esc(sub || '')}"><circle cx="${h}" cy="${h}" r="${r}" fill="none" stroke="rgba(255,255,255,.07)" stroke-width="12"/>${arcos}
+      <text x="${h}" y="${h - 2}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-weight="700" font-size="${size * .2}" fill="#e8eef5">${esc(centro)}</text>${sub ? `<text x="${h}" y="${h + size * .15}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="${size * .1}" fill="#6a7c90">${esc(sub)}</text>` : ''}</svg>`;
+  }
+  const kMil = v => v >= 1e6 ? (v / 1e6).toFixed(1).replace('.0', '') + 'M' : v >= 1000 ? Math.round(v / 1000) + 'k' : String(Math.round(v));
+  function techoBonito(v) { if (v <= 0) return 1; const e = Math.pow(10, Math.floor(Math.log10(v))); return [1, 2, 2.5, 5, 10].map(m => m * e).find(x => x >= v); }
+  // Barras agrupadas: datos [{lbl, valores:[..]}], colores [..]
+  function graficoBarras(datos, colores, fmt = kMil) {
+    if (!datos.some(d => d.valores.some(v => v > 0))) return '<div class="grafico-vacio">Sin movimientos en el período</div>';
+    const W = 340, H = 160, L = 34, B = 20, T = 10, R = 6, n = datos.length, k = colores.length;
+    const max = techoBonito(Math.max(0, ...datos.flatMap(d => d.valores)));
+    const gw = (W - L - R) / n, bw = Math.min(16, (gw - 8) / k), y = v => T + (H - T - B) * (1 - v / max);
+    let g = '';
+    [0, .5, 1].forEach(f => { g += `<line class="${f ? 'guia' : 'eje'}" x1="${L}" x2="${W - R}" y1="${y(max * f)}" y2="${y(max * f)}"/><text x="${L - 5}" y="${y(max * f) + 3}" text-anchor="end">${fmt(max * f)}</text>`; });
+    datos.forEach((d, i) => {
+      const x0 = L + gw * i + (gw - bw * k - 2 * (k - 1)) / 2;
+      d.valores.forEach((v, j) => { const hh = Math.max(v > 0 ? 2 : 0, (H - T - B) * v / max); g += `<rect x="${(x0 + j * (bw + 2)).toFixed(1)}" y="${(H - B - hh).toFixed(1)}" width="${bw.toFixed(1)}" height="${hh.toFixed(1)}" rx="2.5" fill="${colores[j]}"${d.actual ? '' : ' fill-opacity=".85"'}><title>${esc(d.lbl)}: ${esc(C.clp(v))}</title></rect>`; });
+      g += `<text x="${(L + gw * i + gw / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle"${d.actual ? ' style="fill:#f7b32b"' : ''}>${esc(d.lbl)}</text>`;
+    });
+    return `<svg class="grafico" viewBox="0 0 ${W} ${H}" role="img" aria-label="Gráfico de barras">${g}</svg>`;
+  }
+  // Curvas acumuladas (escalonadas)
+  function graficoAcumulado(series) {
+    const W = 340, H = 170, L = 38, B = 20, T = 10, R = 8;
+    const fechas = [...new Set(series.flatMap(s => s.puntos.map(p => p[0])))].sort();
+    if (fechas.length < 1) return '';
+    const ini = C.parseISO(fechas[0]).getTime(), fin = Math.max(C.parseISO(fechas[fechas.length - 1]).getTime(), ini + 86400000 * 6);
+    const max = techoBonito(Math.max(1, ...series.map(s => s.puntos.length ? s.puntos[s.puntos.length - 1][1] : 0)));
+    const x = f => L + (W - L - R) * (C.parseISO(f).getTime() - ini) / (fin - ini), y = v => T + (H - T - B) * (1 - v / max);
+    let g = '';
+    [0, .5, 1].forEach(f => { g += `<line class="${f ? 'guia' : 'eje'}" x1="${L}" x2="${W - R}" y1="${y(max * f)}" y2="${y(max * f)}"/><text x="${L - 5}" y="${y(max * f) + 3}" text-anchor="end">${kMil(max * f)}</text>`; });
+    g += `<text x="${L}" y="${H - 5}">${C.fechaCorta(fechas[0]).slice(0, 5)}</text><text x="${W - R}" y="${H - 5}" text-anchor="end">${C.fechaCorta(C.hoyISO(new Date(fin))).slice(0, 5)}</text>`;
+    series.forEach(s => {
+      if (!s.puntos.length) return;
+      let d = `M${x(s.puntos[0][0]).toFixed(1)} ${y(0)}`, prev = 0;
+      s.puntos.forEach(([f, v]) => { d += `L${x(f).toFixed(1)} ${y(prev).toFixed(1)}L${x(f).toFixed(1)} ${y(v).toFixed(1)}`; prev = v; });
+      d += `L${(W - R)} ${y(prev).toFixed(1)}`;
+      g += `<path d="${d}L${W - R} ${y(0)}Z" fill="${s.color}" fill-opacity=".09"/><path d="${d}" fill="none" stroke="${s.color}" stroke-width="2"/><circle cx="${W - R}" cy="${y(prev).toFixed(1)}" r="3.5" fill="${s.color}"/>`;
+    });
+    return `<svg class="grafico" viewBox="0 0 ${W} ${H}" role="img" aria-label="Curva acumulada">${g}</svg>`;
+  }
+  function sparkline(vals, color = '#36d6f0') {
+    const max = Math.max(1, ...vals), n = vals.length;
+    const pts = vals.map((v, i) => `${(i / (n - 1) * 62 + 1).toFixed(1)},${(24 - v / max * 21).toFixed(1)}`).join(' ');
+    return `<svg class="spark" viewBox="0 0 64 26" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="1.6" stroke-linejoin="round"/><circle cx="${pts.split(' ').pop().split(',')[0]}" cy="${pts.split(' ').pop().split(',')[1]}" r="2.2" fill="${color}"/></svg>`;
+  }
+  function semanasRecientes(n = 8) {
+    const base = C.inicioSemana(C.hoyISO()), out = [];
+    for (let i = n - 1; i >= 0; i--) { const d = C.sumarDias(base, -7 * i); out.push({ desde: d, actual: i === 0, ...C.resumenFinanciero(S.jornadas, S.pagos, d, C.sumarDias(d, 6)) }); }
+    return out;
+  }
+  const etqSemana = d => d.slice(8) + '/' + d.slice(5, 7);
+  const DIAS3 = ['DOM', 'LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB'], MES3 = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC'];
+  const fechaInstr = f => { const d = C.parseISO(f); return DIAS3[d.getDay()] + ' ' + String(d.getDate()).padStart(2, '0') + ' ' + MES3[d.getMonth()] + ' ' + d.getFullYear(); };
+  async function portadaObra(o) {
+    const b = S.bitacora.find(x => x.obraId === o.id && (x.fotoIds || []).length);
+    if (!b) return null;
+    const f = await D.get('fotos', b.fotoIds[b.fotoIds.length - 1]);
+    return f ? urlObjeto(f.blob) : null;
+  }
+  function vacio(txt, accion = '') { return `<div class="vacio">${ic.vacio}${txt}${accion ? `<div class="mt">${accion}</div>` : ''}</div>`; }
+
+  // ---------------- Hoja de acciones rápidas ----------------
+  function abrirHoja() {
+    const hoy = C.hoyISO(), j = jornadaDe(hoy);
+    const prim = !j ? `<button class="prim" data-h="entrada">${ic.entrada}<div><b>Marcar entrada</b><small>${C.horaActual()} · seleccionar obras</small></div></button>`
+      : !j.salida ? `<button class="prim salida" data-h="salida">${ic.salida}<div><b>Marcar salida</b><small>Entrada ${esc(j.entrada || '--:--')} · ${j.obraIds.map(id => esc(nombreObra(id))).join(' + ')}</small></div></button>`
+      : `<button class="prim" data-h="ver">${ic.check}<div><b>Jornada cerrada</b><small>${esc(j.entrada)} → ${esc(j.salida)} · ${C.clp(j.tarifa)}</small></div></button>`;
+    $('#hoja-grid').innerHTML = prim +
+      `<label style="--hc:var(--laser)">${ic.camara}<b>Foto de terreno</b><small>Abre la cámara y crea bitácora</small><input type="file" accept="image/*" capture="environment" id="hoja-foto"></label>
+       <button data-h="bitacora" style="--hc:var(--violet)">${ic.bitacora}<b>Bitácora</b><small>Nuevo registro de terreno</small></button>
+       ${j ? `<button data-h="agregar">${ic.obras}<b>Otra obra</b><small>Agregar obra visitada hoy</small></button>` : `<button data-h="completa">${ic.asistencia}<b>Jornada</b><small>Registro completo de un día</small></button>`}
+       <button data-h="pago" style="--hc:var(--ok)">${ic.pago}<b>Pago</b><small>Registrar pago o abono</small></button>`;
+    $('#hoja-capa').hidden = false;
+    $$('#hoja-grid [data-h]').forEach(b => b.onclick = () => {
+      cerrarHoja(); const a = b.dataset.h;
+      if (a === 'bitacora') location.hash = '#/entrada/nueva';
+      else if (a === 'pago') formPago(null);
+      else accionHoy(a);
+    });
+    $('#hoja-foto').onchange = e => { const fs = [...e.target.files]; cerrarHoja(); if (!fs.length) return; UI.fotosPendientes = fs; if (location.hash === '#/entrada/nueva') render(); else location.hash = '#/entrada/nueva'; };
+  }
+  function cerrarHoja() { $('#hoja-capa').hidden = true; }
 
   // ---------------- Modal ----------------
   const modal = {
@@ -107,13 +236,18 @@
 
   // ---------------- Router ----------------
   const RUTAS = {};
-  const TITULOS = { inicio: 'Panel', asistencia: 'Asistencia', obras: 'Obras', obra: 'Obra', bitacora: 'Bitácora de terreno', entrada: 'Registro de bitácora', finanzas: 'Control financiero', informes: 'Informes', respaldo: 'Respaldo y datos', mas: 'Más opciones' };
+  const TITULOS = { inicio: 'Estación', asistencia: 'Asistencia', obras: 'Obras', obra: 'Obra', bitacora: 'Bitácora', entrada: 'Bitácora', finanzas: 'Finanzas', informes: 'Informes', respaldo: 'Respaldo', mas: 'Módulos' };
+  const SUBT = { asistencia: 'Control horario', obras: 'Proyectos', obra: 'Ficha de obra', bitacora: 'Registro de terreno', entrada: 'Registro de terreno', finanzas: 'Remuneraciones', informes: 'Exportación', respaldo: 'Datos y sistema', mas: 'Todos los módulos' };
   async function render() {
     const partes = (location.hash || '#/inicio').replace(/^#\/?/, '').split('/');
     const ruta = RUTAS[partes[0]] ? partes[0] : 'inicio';
     liberarURLs();
+    if (UI.reloj) { clearInterval(UI.reloj); UI.reloj = null; }
+    cerrarHoja();
     pintarNav(ruta);
     $('#titulo-vista').textContent = TITULOS[ruta] || 'OBRA CONTROL';
+    $('#subtitulo-vista').textContent = ruta === 'inicio' ? fechaInstr(C.hoyISO()) : 'Obra Control · ' + (SUBT[ruta] || '');
+    window.scrollTo(0, 0);
     try { await RUTAS[ruta](partes.slice(1)); }
     catch (e) { console.error(e); vista().innerHTML = `<div class="error-form">Error al mostrar la vista: ${esc(e.message)}</div>`; }
   }
@@ -125,61 +259,89 @@
   RUTAS.inicio = async () => {
     const hoy = C.hoyISO(), mes = C.mesDe(hoy);
     const rMes = C.resumenFinanciero(S.jornadas, S.pagos, C.inicioMes(mes), C.finMes(mes));
-    const glob = C.saldoGlobal(S.jornadas, S.pagos);
     const activas = S.obras.filter(o => o.estado === 'activa');
-    const acts = await D.ultimasActividades(10);
+    const acts = await D.ultimasActividades(8);
+    const sem = semanasRecientes(8);
     const hayDatos = S.jornadas.length + S.pagos.length + S.bitacora.length > 0;
     const diasSinResp = S.ultimoRespaldo ? Math.floor((Date.now() - new Date(S.ultimoRespaldo)) / 86400000) : null;
     const avisoResp = hayDatos && (diasSinResp === null || diasSinResp >= 7)
-      ? `<div class="nota mb" style="border-left-color:var(--acento)">${diasSinResp === null ? 'Aún no has hecho un respaldo.' : 'Último respaldo hace ' + diasSinResp + ' días.'} <a href="#/respaldo">Respaldar ahora</a></div>` : '';
-    vista().innerHTML = `
+      ? `<div class="aviso" style="grid-column:1/-1">${ic.respaldo}<span>${diasSinResp === null ? 'Aún no has respaldado tus datos.' : 'Último respaldo hace ' + diasSinResp + ' días.'}</span><a href="#/respaldo">Respaldar</a></div>` : '';
+    const tarjetas = await Promise.all(activas.map(async o => obraCard(o, statsObra(o), await portadaObra(o))));
+    vista().innerHTML = `<div class="dash">
       ${avisoResp}
-      <section class="seccion">${tarjetaHoy(hoy)}</section>
-      <section class="seccion">
-        <div class="seccion-cab"><h2>Resumen · <span style="text-transform:capitalize">${esc(C.nombreMes(mes))}</span></h2></div>
-        <div class="grid-kpi g5">
-          <a class="kpi" href="#/asistencia" style="--c:var(--cian)"><div class="etq">Jornadas del mes</div><div class="val">${rMes.jornadas}</div><div class="sub">${C.formatoHoras(rMes.horas)} registradas</div></a>
-          <a class="kpi" href="#/finanzas" style="--c:var(--acento)"><div class="etq">Devengado del mes</div><div class="val">${C.clp(rMes.devengado)}</div><div class="sub">Total histórico ${C.clp(glob.devengado)}</div></a>
-          <a class="kpi" href="#/finanzas" style="--c:var(--verde)"><div class="etq">Recibido del mes</div><div class="val">${C.clp(rMes.recibido)}</div><div class="sub">Total histórico ${C.clp(glob.recibido)}</div></a>
-          <a class="kpi" href="#/finanzas" style="--c:var(--rojo)"><div class="etq">Pendiente de pago</div><div class="val ${glob.pendiente > 0 ? 'err' : 'ok'}">${C.clp(glob.pendiente)}</div><div class="sub">${glob.aFavor > 0 ? 'Saldo a favor ' + C.clp(glob.aFavor) : 'Saldo acumulado total'}</div></a>
-          <a class="kpi" href="#/obras" style="--c:var(--violeta)"><div class="etq">Obras activas</div><div class="val">${activas.length}</div><div class="sub">${activas.map(o => esc(o.codigo || o.nombre)).join(' · ') || '—'}</div></a>
-        </div>
-      </section>
-      <div class="dos-col">
-        <section class="seccion"><div class="seccion-cab"><h2>Calendario del mes</h2><a class="btn btn-sm" href="#/asistencia">Ver asistencia</a></div>
-          <div class="panel">${calendarioMes(mes, true)}</div></section>
-        <section class="seccion"><div class="seccion-cab"><h2>Últimas actividades</h2></div>
-          <div class="panel">${acts.length ? acts.map(a => `<div class="actividad"><div class="ic">${iconoAct(a.tipo)}</div><div class="t">${esc(a.texto)}<div class="cuando">${hace(a.ts)}</div></div></div>`).join('') : '<div class="muted">Sin actividad todavía.</div>'}</div></section>
-      </div>`;
-    montarHoy(); montarCalendario(true);
+      <section class="d-hero">${tarjetaHoy(hoy)}</section>
+      <section class="d-saldo">${tarjetaSaldo(true)}</section>
+      <section class="d-kpi"><div class="grid-kpi">
+        <a class="kpi" href="#/asistencia" style="--c:var(--laser)"><div class="etq">Jornadas del mes</div><div class="val">${rMes.jornadas}</div><div class="sub" style="padding-right:66px">${C.formatoHoras(rMes.horas)} en terreno</div>${sparkline(sem.map(s => s.jornadas))}</a>
+        <a class="kpi" href="#/finanzas" style="--c:var(--amber)"><div class="etq">Devengado del mes</div><div class="val">${C.clp(rMes.devengado)}</div><div class="sub">${esc(C.nombreMes(mes))}</div></a>
+        <a class="kpi" href="#/finanzas" style="--c:var(--ok)"><div class="etq">Recibido del mes</div><div class="val">${C.clp(rMes.recibido)}</div><div class="sub">${S.pagos.filter(p => !p.anulado && C.mesDe(p.fecha) === mes).length} pagos</div></a>
+        <a class="kpi" href="#/obras" style="--c:var(--violet)"><div class="etq">Obras activas</div><div class="val">${activas.length}</div><div class="sub">${activas.map(o => esc(o.codigo || o.nombre)).join(' · ') || '—'}</div></a>
+      </div></section>
+      <section class="d-chart panel"><div class="seccion-cab"><h2 class="rotulo">Producción semanal</h2></div>
+        ${graficoBarras(sem.map(s => ({ lbl: etqSemana(s.desde), valores: [s.devengado, s.recibido], actual: s.actual })), ['#f7b32b', '#46d98a'])}
+        <div class="g-leyenda"><span><i class="leyenda-c" style="background:#f7b32b"></i>Devengado</span><span><i class="leyenda-c" style="background:#46d98a"></i>Recibido</span><span class="muted">Últimas 8 semanas (lun–dom)</span></div></section>
+      <section class="d-cal panel">${calendarioMes(mes, true)}</section>
+      <section class="d-obras"><div class="seccion-cab"><h2 class="rotulo">Obras activas</h2><a class="btn btn-sm" href="#/obras">Ver todas</a></div>
+        ${tarjetas.length ? `<div class="carril">${tarjetas.join('')}</div>` : vacio('No hay obras activas.')}</section>
+      <section class="d-act panel"><div class="seccion-cab"><h2 class="rotulo">Registro de actividad</h2></div>
+        <div class="timeline">${acts.length ? acts.map(a => `<div class="actividad" style="--tc:${colorAct(a.tipo)}"><div class="ic">${iconoAct(a.tipo)}</div><div class="t">${esc(a.texto)}<div class="cuando">${hace(a.ts)}</div></div></div>`).join('') : '<div class="muted">Sin actividad todavía.</div>'}</div></section>
+    </div>`;
+    montarHoy(); montarCalendario(true); iniciarReloj();
   };
-  function iconoAct(t) { return { jornada: '◷', pago: '$', bitacora: '✎', obra: '⌂', sistema: '⚙', respaldo: '⛁', tarifa: '%' }[t] || '•'; }
+  function iconoAct(t) { return { jornada: ic.asistencia, pago: ic.pago, bitacora: ic.bitacora, obra: ic.obras, sistema: ic.sistema, respaldo: ic.respaldo, tarifa: ic.tarifa }[t] || ic.sistema; }
+  function colorAct(t) { return { jornada: 'var(--laser)', pago: 'var(--ok)', bitacora: 'var(--violet)', obra: 'var(--amber)', tarifa: 'var(--amber)' }[t] || 'var(--txt2)'; }
+  function iniciarReloj() {
+    const el = $('#reloj'); if (!el) return;
+    const tic = () => { const d = new Date(); el.innerHTML = C.horaActual(d) + '<span>:' + String(d.getSeconds()).padStart(2, '0') + '</span>'; };
+    tic(); UI.reloj = setInterval(tic, 1000);
+  }
+  function tarjetaSaldo(enlace) {
+    const g = C.saldoGlobal(S.jornadas, S.pagos), cobrado = Math.min(g.recibido, g.devengado);
+    const pct = g.devengado ? Math.round(cobrado / g.devengado * 100) : 0;
+    const asig = C.asignarPagos(S.jornadas, S.pagos).porJornada, porPagar = Object.values(asig).filter(a => a.estado !== 'pagada').length;
+    const tag = enlace ? 'a' : 'div';
+    return `<${tag} class="saldo ${g.pendiente ? '' : 'aldia'}" ${enlace ? 'href="#/finanzas"' : ''}><div>
+      <div class="etq">${g.aFavor ? 'Saldo a favor' : 'Pendiente de pago'}</div>
+      <div class="grande ${g.pendiente ? 'err' : 'ok'}">${C.clp(g.aFavor || g.pendiente)}</div>
+      <div class="filas"><div><span><i class="leyenda-c" style="background:#f7b32b"></i>Devengado total</span><b>${C.clp(g.devengado)}</b></div>
+        <div><span><i class="leyenda-c" style="background:#46d98a"></i>Recibido total</span><b>${C.clp(g.recibido)}</b></div>
+        <div><span><i class="leyenda-c" style="background:#ff6b6b"></i>Jornadas por pagar</span><b>${porPagar}</b></div></div></div>
+      ${donut([{ v: cobrado, c: '#46d98a' }, { v: g.pendiente, c: '#ff6b6b' }], 104, pct + '%', 'cobrado')}</${tag}>`;
+  }
 
   function tarjetaHoy(hoy) {
-    const j = jornadaDe(hoy);
-    if (hoy < C.FECHA_INICIO) return `<div class="hoy-card"><div class="fecha">${esc(C.fechaLarga(hoy))}</div><div class="estado">El historial comienza el ${C.fechaCorta(C.FECHA_INICIO)}</div></div>`;
-    if (!j) return `<div class="hoy-card"><div class="fecha">Hoy · ${esc(C.fechaLarga(hoy))}</div><div class="estado">Sin jornada registrada</div>
-      <div class="acciones"><button class="btn btn-primario" data-hoy="entrada">▶ Marcar entrada</button><button class="btn" data-hoy="completa">Registrar jornada completa</button></div></div>`;
-    return `<div class="hoy-card"><div class="fecha">Hoy · ${esc(C.fechaLarga(hoy))}</div>
-      <div class="estado">${j.salida ? 'Jornada cerrada' : 'Jornada en curso'} <span class="chip warn">${C.clp(j.tarifa)}</span></div>
-      <div class="flex wrap mb">${j.obraIds.map(tagObra).join('')}</div>
-      <div class="reloj"><div><small>Entrada</small><b>${esc(j.entrada || '--:--')}</b></div><div><small>Salida</small><b>${esc(j.salida || '--:--')}</b></div><div><small>Horas</small><b>${j.horas != null ? C.formatoHoras(j.horas) : '—'}</b></div></div>
-      <div class="acciones">${!j.salida ? '<button class="btn btn-primario" data-hoy="salida">■ Marcar salida</button>' : ''}
-        <button class="btn" data-hoy="agregar">+ Agregar obra visitada</button><button class="btn" data-hoy="ver">Ver / corregir</button></div></div>`;
+    const j = jornadaDe(hoy), tv = C.tarifaVigente(S.tarifas, hoy) || {};
+    const fondo = contornos('estacion-' + hoy, j && !j.salida ? '#46d98a' : '#f7b32b', false);
+    const cab = (anilloHtml) => `<div class="est-cab"><div><div class="est-fecha">Hoy · ${fechaInstr(hoy)}</div><div class="est-reloj" id="reloj">${C.horaActual()}</div></div>${anilloHtml || ''}</div>`;
+    if (hoy < C.FECHA_INICIO) return `<div class="hoy-card estacion">${fondo}${cab()}<div class="est-estado off"><i></i>El historial comienza el ${C.fechaCorta(C.FECHA_INICIO)}</div></div>`;
+    if (!j) return `<div class="hoy-card estacion">${fondo}${cab()}
+      <div class="est-estado off"><i></i>Sin jornada registrada</div>
+      <div class="est-lecturas"><div><small>Entrada</small><b>--:--</b></div><div><small>P. Alto</small><b class="amb">${kMil(tv.puenteAlto || 0)}</b></div><div><small>General</small><b class="amb">${kMil(tv.general || 0)}</b></div></div>
+      <div class="acciones"><button class="btn btn-primario" data-hoy="entrada">${ic.entrada}Marcar entrada</button><button class="btn" data-hoy="completa">Jornada completa</button></div></div>`;
+    let min = null;
+    if (j.horas != null) min = j.horas * 60;
+    else if (j.entrada) { const a = C.aMinutos(j.entrada), n = C.aMinutos(C.horaActual()); min = n >= a ? n - a : n + 1440 - a; }
+    const ring = anillo(min != null ? min / 540 * 100 : 0, 76, j.salida ? '#36d6f0' : '#46d98a', min != null ? (min / 60).toFixed(1) + 'h' : '—');
+    return `<div class="hoy-card estacion ${j.salida ? '' : 'curso'}">${fondo}${cab(`<div class="est-anillo">${ring}</div>`)}
+      <div class="est-estado ${j.salida ? 'fin' : 'on'}"><i></i>${j.salida ? 'Jornada cerrada' : 'Jornada en curso'}</div>
+      <div class="est-obras">${j.obraIds.map(tagObra).join('')}</div>
+      <div class="est-lecturas"><div><small>Entrada</small><b>${esc(j.entrada || '--:--')}</b></div><div><small>Salida</small><b>${esc(j.salida || '--:--')}</b></div><div><small>Tarifa</small><b class="amb">${kMil(j.tarifa)}</b></div></div>
+      <div class="acciones">${!j.salida ? `<button class="btn btn-ok" data-hoy="salida">${ic.salida}Marcar salida</button>` : ''}
+        <button class="btn" data-hoy="agregar">+ Obra visitada</button><button class="btn" data-hoy="ver">Ver / corregir</button></div></div>`;
   }
-  function montarHoy() {
-    $$('[data-hoy]').forEach(b => b.onclick = async () => {
-      const hoy = C.hoyISO(), j = jornadaDe(hoy), acc = b.dataset.hoy;
-      if (acc === 'entrada') formJornada(null, { fecha: hoy, entrada: C.horaActual(), rapido: true });
-      if (acc === 'completa') formJornada(null, { fecha: hoy });
-      if (acc === 'ver') detalleJornada(j.id);
-      if (acc === 'agregar') formAgregarObra(j);
-      if (acc === 'salida') {
-        await guardarJornada({ ...j, salida: C.horaActual() }, j, 'Registro de hora de salida', true);
-        toast('Salida registrada a las ' + C.horaActual()); refrescar();
-      }
-    });
+  // Acciones del día (misma lógica que v1.0: entrada, salida, agregar obra, ver, completa)
+  async function accionHoy(acc) {
+    const hoy = C.hoyISO(), j = jornadaDe(hoy);
+    if (acc === 'entrada') formJornada(null, { fecha: hoy, entrada: C.horaActual(), rapido: true });
+    if (acc === 'completa') formJornada(null, { fecha: hoy });
+    if (acc === 'ver' && j) detalleJornada(j.id);
+    if (acc === 'agregar' && j) formAgregarObra(j);
+    if (acc === 'salida' && j) {
+      await guardarJornada({ ...j, salida: C.horaActual() }, j, 'Registro de hora de salida', true);
+      toast('Salida registrada a las ' + C.horaActual()); refrescar();
+    }
   }
+  function montarHoy() { $$('[data-hoy]').forEach(b => b.onclick = () => accionHoy(b.dataset.hoy)); }
   function formAgregarObra(j) {
     const disp = S.obras.filter(o => o.estado !== 'cerrada' && !j.obraIds.includes(o.id));
     if (!disp.length) return toast('No hay más obras activas para agregar', 'warn');
@@ -202,16 +364,19 @@
   function calendarioMes(ym, navegable) {
     const primero = C.parseISO(C.inicioMes(ym)), dias = C.parseISO(C.finMes(ym)).getDate();
     const off = (primero.getDay() + 6) % 7, hoy = C.hoyISO();
-    let h = `<div class="${navegable ? 'navperiodo' : 'flex mb'}">${navegable ? `<button class="btn btn-sm" data-cal="-1">‹</button>` : ''}<div class="lbl">${esc(C.nombreMes(ym))}</div>${navegable ? `<button class="btn btn-sm" data-cal="1">›</button>` : ''}</div><div class="cal" data-ym="${ym}">`;
+    const r = C.resumenFinanciero(S.jornadas, S.pagos, C.inicioMes(ym), C.finMes(ym));
+    let h = `<div class="cal-cab">${navegable ? `<button class="btn btn-sm" data-cal="-1" aria-label="Mes anterior">‹</button>` : ''}
+      <div class="lbl" ${navegable ? 'style="text-align:center"' : ''}><b>${esc(C.nombreMes(ym))}</b><small>${r.jornadas} jornada${r.jornadas === 1 ? '' : 's'} · ${C.clp(r.devengado)}</small></div>
+      ${navegable ? `<button class="btn btn-sm" data-cal="1" aria-label="Mes siguiente">›</button>` : ''}</div><div class="cal" data-ym="${ym}">`;
     h += ['lu', 'ma', 'mi', 'ju', 'vi', 'sá', 'do'].map(d => `<div class="dn">${d}</div>`).join('');
     for (let i = 0; i < off; i++) h += '<div class="d fuera"></div>';
     for (let d = 1; d <= dias; d++) {
-      const f = ym + '-' + String(d).padStart(2, '0'), j = jornadaDe(f);
-      const pa = j && j.tarifaTipo === 'puenteAlto';
-      const cls = ['d', f === hoy ? 'hoy' : '', j ? 'trab' : '', pa ? 'pa' : '', f < C.FECHA_INICIO ? 'pre' : ''].join(' ');
-      h += `<button class="${cls}" data-dia="${f}" ${f < C.FECHA_INICIO ? 'disabled' : ''} title="${esc(C.fechaLarga(f))}">${d}${j ? `<span class="pt">${Math.round(j.tarifa / 1000)}k</span>` : ''}</button>`;
+      const f = ym + '-' + String(d).padStart(2, '0'), j = jornadaDe(f), dow = (off + d - 1) % 7;
+      const cls = ['d', f === hoy ? 'hoy' : '', j ? 'trab' : '', j && j.tarifaTipo === 'puenteAlto' ? 'pa' : '', dow >= 5 ? 'finde' : '', f < C.FECHA_INICIO ? 'pre' : ''].join(' ');
+      h += `<button class="${cls}" data-dia="${f}" ${f < C.FECHA_INICIO ? 'disabled' : ''} title="${esc(C.fechaLarga(f))}${j ? ' · ' + esc(j.obraIds.map(nombreObra).join(' + ')) + ' · ' + C.clp(j.tarifa) : ''}">
+        <span class="n">${d}</span>${j ? `<span class="pt">${kMil(j.tarifa)}</span><span class="rayas">${j.obraIds.map(id => `<i style="--oc:${esc(colorObra(id))}"></i>`).join('')}</span>` : ''}</button>`;
     }
-    h += `</div><div class="leyenda"><span style="--lc:rgba(245,179,1,.6)">Tarifa general</span><span style="--lc:rgba(34,211,238,.6)">Solo Puente Alto</span><span style="--lc:var(--cian)">Hoy</span></div>`;
+    h += `</div><div class="leyenda">${S.obras.filter(o => o.estado !== 'cerrada').map(o => `<span style="--lc:${esc(o.color || '#36d6f0')}">${esc(o.codigo || o.nombre)}</span>`).join('')}<span style="--lc:var(--laser)">Hoy</span></div>`;
     return h;
   }
   function montarCalendario(enInicio) {
@@ -232,36 +397,36 @@
   // =====================================================================
   RUTAS.asistencia = async () => {
     const st = UI.asis;
-    let cuerpo = '', etiqueta = '', desde, hasta;
-    if (st.modo === 'dia') { desde = hasta = st.fecha; etiqueta = C.fechaLarga(st.fecha); }
-    if (st.modo === 'semana') { desde = C.inicioSemana(st.fecha); hasta = C.finSemana(st.fecha); etiqueta = 'Semana ' + C.fechaCorta(desde) + ' al ' + C.fechaCorta(hasta); }
-    if (st.modo === 'mes') { const ym = C.mesDe(st.fecha); desde = C.inicioMes(ym); hasta = C.finMes(ym); etiqueta = C.nombreMes(ym); }
+    let cuerpo = '', etiqueta = '', subEtq = '', desde, hasta;
+    if (st.modo === 'dia') { desde = hasta = st.fecha; etiqueta = fechaInstr(st.fecha); subEtq = st.fecha === C.hoyISO() ? 'HOY' : ''; }
+    if (st.modo === 'semana') { desde = C.inicioSemana(st.fecha); hasta = C.finSemana(st.fecha); etiqueta = 'Semana ' + etqSemana(desde) + ' – ' + etqSemana(hasta); subEtq = 'LUNES A DOMINGO'; }
+    if (st.modo === 'mes') { const ym = C.mesDe(st.fecha); desde = C.inicioMes(ym); hasta = C.finMes(ym); etiqueta = C.nombreMes(ym); subEtq = 'MES COMPLETO'; }
     const r = C.resumenFinanciero(S.jornadas, S.pagos, desde, hasta);
     const js = S.jornadas.filter(j => !j.anulada && j.fecha >= desde && j.fecha <= hasta);
     const anuladas = S.jornadas.filter(j => j.anulada && j.fecha >= desde && j.fecha <= hasta);
+    const escala = `<div class="escala"><span>06</span><span>09</span><span>12</span><span>15</span><span>18</span><span>21</span></div>`;
 
     if (st.modo === 'dia') {
       const j = jornadaDe(st.fecha);
-      cuerpo = j ? `<div class="lista">${itemJornada(j)}</div>` : `<div class="vacio">Sin jornada registrada este día.<div class="mt"><button class="btn btn-primario" data-nueva="${st.fecha}" ${st.fecha < C.FECHA_INICIO ? 'disabled' : ''}>+ Registrar jornada</button></div></div>`;
+      cuerpo = j ? `<div class="lista">${itemJornada(j)}</div>` : vacio('Sin jornada registrada este día.', `<button class="btn btn-primario" data-nueva="${st.fecha}" ${st.fecha < C.FECHA_INICIO ? 'disabled' : ''}>+ Registrar jornada</button>`);
     } else if (st.modo === 'semana') {
       let filas = '';
       for (let i = 0; i < 7; i++) {
         const f = C.sumarDias(desde, i), j = jornadaDe(f);
-        filas += j ? itemJornada(j) : `<button class="item" data-nueva="${f}" ${f < C.FECHA_INICIO ? 'disabled style="opacity:.4"' : ''}>${bloqueFecha(f)}<div class="cuerpo"><div class="tit muted">Sin registro</div><div class="meta">${f < C.FECHA_INICIO ? 'Antes del inicio del historial' : 'Toque para registrar'}</div></div></button>`;
+        filas += j ? itemJornada(j) : `<button class="item dia-vacio" data-nueva="${f}" ${f < C.FECHA_INICIO ? 'disabled' : ''}>${bloqueFecha(f)}<div class="cuerpo"><div class="tit muted">Sin registro</div><div class="meta">${f < C.FECHA_INICIO ? 'Antes del inicio del historial' : 'Toque para registrar'}</div></div></button>`;
       }
       cuerpo = `<div class="lista">${filas}</div>`;
     } else {
       cuerpo = `<div class="panel mb">${calendarioMes(C.mesDe(st.fecha), false)}</div>` +
-        (js.length ? `<div class="lista">${js.map(itemJornada).join('')}</div>` : '<div class="vacio">Sin jornadas en este mes.</div>');
+        (js.length ? `<div class="lista">${js.map(itemJornada).join('')}</div>` : vacio('Sin jornadas en este mes.'));
     }
     vista().innerHTML = `
-      <div class="seccion-cab"><div class="tabs" style="flex:1;margin:0">${['dia', 'semana', 'mes'].map(m => `<button data-modo="${m}" class="${st.modo === m ? 'activo' : ''}">${{ dia: 'Día', semana: 'Semana', mes: 'Mes' }[m]}</button>`).join('')}</div>
+      <div class="seccion-cab"><div class="tabs flex1">${['dia', 'semana', 'mes'].map(m => `<button data-modo="${m}" class="${st.modo === m ? 'activo' : ''}">${{ dia: 'Día', semana: 'Semana', mes: 'Mes' }[m]}</button>`).join('')}</div>
         <button class="btn btn-primario" data-nueva="">+ Jornada</button></div>
-      <div class="navperiodo mt"><button class="btn btn-sm" data-mov="-1" aria-label="Anterior">‹</button><div class="lbl">${esc(etiqueta)}</div><button class="btn btn-sm" data-mov="1" aria-label="Siguiente">›</button>
-        ${st.modo === 'dia' ? `<input type="date" class="ctrl" style="width:auto" id="asis-fecha" value="${st.fecha}" min="${C.FECHA_INICIO}">` : `<button class="btn btn-sm" data-mov="0">Hoy</button>`}</div>
-      <div class="grid-kpi mb"><div class="kpi" style="--c:var(--cian)"><div class="etq">Jornadas</div><div class="val">${r.jornadas}</div></div>
-        <div class="kpi" style="--c:var(--violeta)"><div class="etq">Horas</div><div class="val">${C.formatoHoras(r.horas)}</div></div>
-        <div class="kpi" style="--c:var(--acento)"><div class="etq">Valorizado</div><div class="val">${C.clp(r.devengado)}</div></div></div>
+      <div class="navperiodo"><button class="btn btn-sm" data-mov="-1" aria-label="Anterior">‹</button><div class="lbl"><b>${esc(etiqueta)}</b><small>${esc(subEtq)}</small></div><button class="btn btn-sm" data-mov="1" aria-label="Siguiente">›</button>
+        ${st.modo === 'dia' ? `<input type="date" class="ctrl" style="width:auto;min-height:36px;padding:6px 8px" id="asis-fecha" value="${st.fecha}" min="${C.FECHA_INICIO}" aria-label="Elegir fecha">` : `<button class="btn btn-sm" data-mov="0">Hoy</button>`}</div>
+      <div class="resumen-periodo"><div><small>Jornadas</small><b>${r.jornadas}</b></div><div><small>Horas</small><b>${C.formatoHoras(r.horas)}</b></div><div><small>Valorizado</small><b class="warn">${C.clp(r.devengado)}</b></div></div>
+      ${st.modo !== 'mes' ? escala : ''}
       ${cuerpo}
       ${anuladas.length ? `<details class="mt"><summary class="muted pequeno">Registros anulados en el período (${anuladas.length})</summary><div class="lista mt">${anuladas.map(itemJornada).join('')}</div></details>` : ''}`;
     $$('[data-modo]').forEach(b => b.onclick = () => { st.modo = b.dataset.modo; render(); });
@@ -278,14 +443,24 @@
     $$('[data-jornada]').forEach(b => b.onclick = () => detalleJornada(b.dataset.jornada));
     montarCalendario(false);
   };
-  function bloqueFecha(f) { const d = C.parseISO(f); return `<div class="fecha-bloque"><b>${d.getDate()}</b><small>${C.diaSemanaCorto(f)}</small></div>`; }
-  function itemJornada(j) {
-    return `<button class="item" data-jornada="${j.id}" ${j.anulada ? 'style="opacity:.55"' : ''}>${bloqueFecha(j.fecha)}
-      <div class="cuerpo"><div class="tit">${j.obraIds.map(tagObra).join('')}${j.anulada ? '<span class="chip err">Anulada</span>' : ''}${(j.historial || []).some(h => h.tipo === 'correccion') ? '<span class="chip info">Corregida</span>' : ''}</div>
-      <div class="meta mono">${esc(j.entrada || '--:--')} → ${esc(j.salida || '--:--')} · ${j.horas != null ? C.formatoHoras(j.horas) : 'en curso'}${j.observaciones ? ' · ' + esc(j.observaciones.slice(0, 60)) : ''}</div></div>
-      <div class="der"><div class="monto">${C.clp(j.tarifa)}</div><div class="meta">${esc(j.regla)}</div></div></button>`;
+  function bloqueFecha(f) { const d = C.parseISO(f), finde = d.getDay() === 0 || d.getDay() === 6; return `<div class="fecha-bloque ${finde ? 'finde' : ''}"><b>${d.getDate()}</b><small>${C.diaSemanaCorto(f)}</small></div>`; }
+  // Barra horaria sobre escala 06:00–21:00
+  function franja(j) {
+    if (!j.entrada) return '';
+    const E = 360, RANGO = 900, a = C.aMinutos(j.entrada);
+    let b = j.salida ? C.aMinutos(j.salida) : (j.fecha === C.hoyISO() ? C.aMinutos(C.horaActual()) : a + 30);
+    if (b < a) b += 1440;
+    const izq = Math.max(0, Math.min(100, (a - E) / RANGO * 100)), der = Math.max(0, Math.min(100, (b - E) / RANGO * 100));
+    const ancho = Math.max(2, der - izq);
+    return `<div class="franja" aria-hidden="true"><i class="${j.salida ? '' : 'abierta'}" style="left:${izq.toFixed(1)}%;width:${ancho.toFixed(1)}%"></i>${ancho > 22 ? `<span style="left:${(izq + 1).toFixed(1)}%">${esc(j.entrada)}–${esc(j.salida || '…')}</span>` : ''}</div>`;
   }
-
+  const reglaCorta = j => ({ 'Exclusivo Puente Alto': 'Solo P. Alto', 'Puente Alto + otra obra': 'P. Alto + otra', 'Otra obra': 'General' }[j.regla] || j.regla);
+  function itemJornada(j) {
+    return `<button class="item" data-jornada="${j.id}" ${j.anulada ? 'style="opacity:.5"' : ''}>${bloqueFecha(j.fecha)}
+      <div class="cuerpo"><div class="tit">${j.obraIds.map(tagObra).join('')}${j.anulada ? '<span class="chip err">Anulada</span>' : ''}${(j.historial || []).some(h => h.tipo === 'correccion') ? '<span class="chip info">Corregida</span>' : ''}</div>
+      <div class="meta mono">${esc(j.entrada || '--:--')} → ${esc(j.salida || '--:--')} · ${j.horas != null ? C.formatoHoras(j.horas) : 'en curso'}${j.observaciones ? ' · ' + esc(j.observaciones.slice(0, 50)) : ''}</div>${franja(j)}</div>
+      <div class="der"><div class="monto">${C.clp(j.tarifa)}</div><span class="chip ${j.tarifaTipo === 'puenteAlto' ? 'info' : 'warn'}">${esc(reglaCorta(j))}</span></div></button>`;
+  }
   function formJornada(original, pre = {}) {
     const j = original || { fecha: pre.fecha || C.hoyISO(), obraIds: [], entrada: pre.entrada || '', salida: '', colacion: 0, observaciones: '' };
     const obrasSel = S.obras.filter(o => o.estado !== 'cerrada' || j.obraIds.includes(o.id));
@@ -414,19 +589,25 @@
     const partidas = o.partidas || [];
     const avance = partidas.length ? Math.round(partidas.reduce((s, p) => s + (Number(p.avance) || 0), 0) / partidas.length) : null;
     const pendAbiertos = bits.filter(b => b.pendientes && !b.pendienteResuelto).length;
-    return { visitas, bits, partidas, avance, pendAbiertos, ultima: visitas[0] ? visitas[0].fecha : null };
+    const fotos = bits.reduce((s, b) => s + (b.fotoIds || []).length, 0);
+    return { visitas, bits, partidas, avance, pendAbiertos, fotos, ultima: visitas[0] ? visitas[0].fecha : null };
   }
   const chipEstado = e => `<span class="chip ${{ activa: 'ok', pausada: 'warn', cerrada: 'mut' }[e] || ''}">${esc(e)}</span>`;
+  const codigoObra = o => esc(o.codigo || o.nombre.slice(0, 2));
+  function obraCard(o, s, url) {
+    const col = esc(o.color || '#36d6f0');
+    return `<a class="obra-card ${o.estado === 'cerrada' ? 'cerrada' : ''}" href="#/obra/${o.id}" style="--oc:${col}">
+      <div class="portada">${url ? `<img src="${url}" alt="Foto de terreno de ${esc(o.nombre)}" loading="lazy">` : contornos(o.id, o.color || '#36d6f0')}
+        <span class="estado-esq">${chipEstado(o.estado)}</span>${s.fotos ? `<span class="foto-tag chip">${s.fotos} foto${s.fotos > 1 ? 's' : ''}</span>` : ''}
+        <span class="codigo">${codigoObra(o)}</span><span class="anillo-esq">${anillo(s.avance, 50, o.color || '#f7b32b')}</span></div>
+      <div class="obra-info"><h3>${esc(o.nombre)}</h3><p>${esc(o.descripcion || '')}</p><p class="muted pequeno">${esc(o.comuna || '')} · ${o.tipoTarifa === 'puenteAlto' ? 'Tarifa P. Alto' : 'Tarifa general'}${s.ultima ? ' · última visita ' + C.fechaCorta(s.ultima).slice(0, 5) : ''}</p>
+        <div class="obra-stats"><div><b>${s.visitas.length}</b><small>Visitas</small></div><div><b>${s.bits.length}</b><small>Bitácoras</small></div><div><b class="${s.pendAbiertos ? 'warn' : ''}">${s.pendAbiertos}</b><small>Pendientes</small></div></div></div></a>`;
+  }
   RUTAS.obras = async () => {
-    vista().innerHTML = `<div class="seccion-cab"><h2>${S.obras.length} obras registradas</h2><button class="btn btn-primario" data-nueva-obra>+ Nueva obra</button></div>
-      <div class="lista">${S.obras.map(o => {
-        const s = statsObra(o);
-        return `<a class="item" href="#/obra/${o.id}" style="text-decoration:none;border-left:3px solid ${esc(o.color || '#22d3ee')}">
-          <div class="cuerpo"><div class="tit">${esc(o.nombre)} ${chipEstado(o.estado)} <span class="chip">${o.tipoTarifa === 'puenteAlto' ? 'Tarifa P. Alto' : 'Tarifa general'}</span></div>
-          <div class="meta">${esc(o.descripcion || '')}</div><div class="meta">${esc(o.direccion || '')}${o.comuna ? ', ' + esc(o.comuna) : ''}${o.responsable ? ' · Resp.: ' + esc(o.responsable) : ''}</div>
-          ${s.avance != null ? `<div class="flex mt"><div class="progreso flex1"><i style="width:${s.avance}%"></i></div><span class="mono pequeno">${s.avance}%</span></div>` : ''}</div>
-          <div class="der"><div class="monto">${s.visitas.length}</div><div class="meta">visitas</div>${s.pendAbiertos ? `<div class="chip warn mt">${s.pendAbiertos} pend.</div>` : ''}</div></a>`;
-      }).join('')}</div>`;
+    const act = S.obras.filter(o => o.estado !== 'cerrada').length;
+    const tarjetas = await Promise.all(S.obras.map(async o => obraCard(o, statsObra(o), await portadaObra(o))));
+    vista().innerHTML = `<div class="seccion-cab"><h2 class="rotulo">${act} activas · ${S.obras.length} total</h2><button class="btn btn-primario" data-nueva-obra>+ Nueva obra</button></div>
+      <div class="carril" style="grid-auto-flow:row;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));grid-auto-columns:auto;overflow:visible;margin:0;padding:0">${tarjetas.join('')}</div>`;
     $('[data-nueva-obra]').onclick = () => formObra(null);
   };
   function formObra(o) {
@@ -465,34 +646,45 @@
 
   RUTAS.obra = async ([id]) => {
     const o = obraPorId(id);
-    if (!o) { vista().innerHTML = '<div class="vacio">Obra no encontrada. <a href="#/obras">Volver</a></div>'; return; }
+    if (!o) { vista().innerHTML = vacio('Obra no encontrada. <a href="#/obras">Volver</a>'); return; }
     $('#titulo-vista').textContent = o.nombre;
-    const s = statsObra(o), tab = UI.obraTab;
+    const s = statsObra(o), tab = UI.obraTab, col = o.color || '#36d6f0';
     const devengado = s.visitas.reduce((a, j) => a + j.tarifa, 0);
-    let cont = '';
+    const portada = await portadaObra(o);
+    let cont = '', fotosObra = [];
     if (tab === 'resumen') {
-      cont = `<div class="panel"><dl class="kv"><dt>Descripción</dt><dd>${esc(o.descripcion || '—')}</dd><dt>Dirección</dt><dd>${esc(o.direccion || '—')}</dd><dt>Comuna</dt><dd>${esc(o.comuna || '—')}</dd>
-        <dt>Responsable</dt><dd>${esc(o.responsable || '—')}</dd><dt>Inicio</dt><dd class="mono">${C.fechaCorta(o.fechaInicio) || '—'}</dd>${o.fechaCierre ? `<dt>Cierre</dt><dd class="mono">${C.fechaCorta(o.fechaCierre)}</dd>` : ''}
-        <dt>Tarifa</dt><dd>${o.tipoTarifa === 'puenteAlto' ? 'Puente Alto' : 'General'}</dd>${o.observaciones ? `<dt>Obs.</dt><dd>${nl(o.observaciones)}</dd>` : ''}</dl></div>
-        <div class="grid-kpi mt"><div class="kpi" style="--c:var(--cian)"><div class="etq">Visitas</div><div class="val">${s.visitas.length}</div><div class="sub">Última: ${s.ultima ? C.fechaCorta(s.ultima) : '—'}</div></div>
-        <div class="kpi" style="--c:var(--verde)"><div class="etq">Avance partidas</div><div class="val">${s.avance != null ? s.avance + '%' : '—'}</div><div class="sub">${s.partidas.filter(p => p.estado === 'ejecutada').length}/${s.partidas.length} ejecutadas</div></div>
-        <div class="kpi" style="--c:var(--acento)"><div class="etq">Jornadas valorizadas</div><div class="val">${C.clp(devengado)}</div><div class="sub">Incluye días compartidos con otras obras</div></div></div>`;
+      const pend = s.bits.filter(b => b.pendientes && !b.pendienteResuelto);
+      cont = `<div class="grid-kpi g3 mb">
+          <div class="kpi" style="--c:var(--laser)"><div class="etq">Visitas</div><div class="val">${s.visitas.length}</div><div class="sub">Última: ${s.ultima ? C.fechaCorta(s.ultima) : '—'}</div></div>
+          <div class="kpi" style="--c:var(--ok)"><div class="etq">Avance partidas</div><div class="val">${s.avance != null ? s.avance + '%' : '—'}</div><div class="sub">${s.partidas.filter(p => p.estado === 'ejecutada').length}/${s.partidas.length} ejecutadas</div></div>
+          <div class="kpi" style="--c:var(--amber)"><div class="etq">Jornadas valorizadas</div><div class="val">${C.clp(devengado)}</div><div class="sub">Incluye días compartidos</div></div></div>
+        <div class="ficha"><div class="ancho"><small>Descripción</small>${esc(o.descripcion || '—')}</div><div class="ancho"><small>Dirección</small>${esc(o.direccion || '—')}${o.comuna ? ', ' + esc(o.comuna) : ''}</div>
+          <div><small>Responsable</small>${esc(o.responsable || '—')}</div><div><small>Tarifa</small>${o.tipoTarifa === 'puenteAlto' ? 'Puente Alto' : 'General'}</div>
+          <div><small>Inicio</small><span class="mono">${C.fechaCorta(o.fechaInicio) || '—'}</span></div><div><small>${o.fechaCierre ? 'Cierre' : 'Estado'}</small>${o.fechaCierre ? `<span class="mono">${C.fechaCorta(o.fechaCierre)}</span>` : esc(o.estado)}</div>
+          ${o.observaciones ? `<div class="ancho"><small>Observaciones</small>${nl(o.observaciones)}</div>` : ''}</div>
+        ${pend.length ? `<div class="seccion-cab mt"><h3 class="rotulo">Pendientes abiertos (${pend.length})</h3></div><div class="lista">${pend.map(b => `<a class="item" href="#/entrada/${b.id}">${bloqueFecha(b.fecha)}<div class="cuerpo"><div class="meta" style="color:var(--txt)">${esc(b.pendientes)}</div></div><span class="chip warn">Pendiente</span></a>`).join('')}</div>` : ''}`;
     } else if (tab === 'partidas') {
-      const grupos = { pendiente: [], 'en ejecución': [], ejecutada: [] };
+      const grupos = { 'en ejecución': [], pendiente: [], ejecutada: [] };
       s.partidas.forEach(p => (grupos[p.estado] || grupos.pendiente).push(p));
-      cont = `<div class="acciones mb"><button class="btn btn-primario" data-partida="">+ Partida</button></div>` + (s.partidas.length ? Object.entries(grupos).filter(([, l]) => l.length).map(([k, l]) => `<h3 class="etiqueta mt">${esc(k)} (${l.length})</h3><div class="lista">${l.map(p => `<button class="item" data-partida="${p.id}"><div class="cuerpo"><div class="tit">${esc(p.nombre)} <span class="chip ${{ ejecutada: 'ok', 'en ejecución': 'warn' }[p.estado] || 'mut'}">${esc(p.estado)}</span></div>
-          ${p.cantidad ? `<div class="meta mono">${esc(p.cantidad)} ${esc(p.unidad || '')}</div>` : ''}${p.obs ? `<div class="meta">${esc(p.obs)}</div>` : ''}<div class="flex mt"><div class="progreso flex1"><i style="width:${Number(p.avance) || 0}%"></i></div><span class="mono pequeno">${Number(p.avance) || 0}%</span></div></div></button>`).join('')}</div>`).join('') : '<div class="vacio">Sin partidas. Agrega las partidas de la obra para controlar su avance.</div>');
+      cont = `<div class="acciones mb"><button class="btn btn-primario" data-partida="">+ Partida</button></div>` + (s.partidas.length ? Object.entries(grupos).filter(([, l]) => l.length).map(([k, l]) => `<div class="seccion-cab mt"><h3 class="rotulo">${esc(k)} · ${l.length}</h3></div><div class="lista">${l.map(p => `<button class="item partida" data-partida="${p.id}" style="display:block"><div class="flex"><div class="flex1"><div class="tit">${esc(p.nombre)}</div>
+          <div class="meta">${p.cantidad ? `<span class="mono">${esc(p.cantidad)} ${esc(p.unidad || '')}</span>` : ''}${p.obs ? (p.cantidad ? ' · ' : '') + esc(p.obs) : ''}</div></div><span class="pct ${p.estado === 'ejecutada' ? 'ok' : ''}">${Number(p.avance) || 0}%</span></div>
+          <div class="barra"><i style="width:${Number(p.avance) || 0}%"></i></div></button>`).join('')}</div>`).join('') : vacio('Sin partidas. Agrega las partidas de la obra para controlar su avance.'));
     } else if (tab === 'avances') {
       const avs = (o.avances || []).slice().sort((a, b) => b.fecha.localeCompare(a.fecha));
-      cont = `<div class="acciones mb"><button class="btn btn-primario" data-avance>+ Avance / observación</button></div>` + (avs.length ? `<div class="historial">${avs.map(a => `<div class="h"><div class="cuando">${C.fechaCorta(a.fecha)}${a.porcentaje != null && a.porcentaje !== '' ? ' · avance ' + a.porcentaje + '%' : ''}</div><div>${nl(a.texto)}</div><button class="btn btn-sm mt" data-borrar-avance="${a.id}">Eliminar</button></div>`).join('')}</div>` : '<div class="vacio">Sin avances registrados.</div>');
+      cont = `<div class="acciones mb"><button class="btn btn-primario" data-avance>+ Avance / observación</button></div>` + (avs.length ? `<div class="panel"><div class="historial">${avs.map(a => `<div class="h"><div class="cuando">${C.fechaCorta(a.fecha)}${a.porcentaje != null && a.porcentaje !== '' ? ' · avance ' + a.porcentaje + '%' : ''}</div><div>${nl(a.texto)}</div><button class="btn btn-sm mt" data-borrar-avance="${a.id}">Eliminar</button></div>`).join('')}</div></div>` : vacio('Sin avances registrados.'));
     } else if (tab === 'visitas') {
-      cont = s.visitas.length ? `<div class="lista">${s.visitas.map(itemJornada).join('')}</div>` : '<div class="vacio">Sin visitas registradas.</div>';
+      cont = s.visitas.length ? `<div class="escala"><span>06</span><span>09</span><span>12</span><span>15</span><span>18</span><span>21</span></div><div class="lista">${s.visitas.map(itemJornada).join('')}</div>` : vacio('Sin visitas registradas.');
     } else if (tab === 'bitacora') {
-      cont = `<div class="acciones mb"><a class="btn btn-primario" href="#/entrada/nueva?obra=${o.id}">+ Registro de bitácora</a></div>` + (s.bits.length ? `<div class="lista">${(await Promise.all(s.bits.map(itemBitacora))).join('')}</div>` : '<div class="vacio">Sin registros de bitácora.</div>');
+      cont = `<div class="acciones mb"><a class="btn btn-primario" href="#/entrada/nueva?obra=${o.id}">+ Registro de bitácora</a></div>` + (s.bits.length ? (await Promise.all(s.bits.map(itemBitacora))).join('') : vacio('Sin registros de bitácora.'));
+    } else if (tab === 'fotos') {
+      fotosObra = (await Promise.all(s.bits.flatMap(b => (b.fotoIds || []).map(fid => D.get('fotos', fid))))).filter(Boolean);
+      cont = fotosObra.length ? `<div class="fotos-grid grande">${fotosObra.map((f, i) => `<div class="foto"><img src="${urlObjeto(f.miniatura || f.blob)}" data-vf="${i}" alt="${esc(f.descripcion || 'Fotografía de terreno')}" loading="lazy"><div class="pie">${esc(f.descripcion || C.fechaCorta(f.fecha))}</div></div>`).join('')}</div>` : vacio('Sin fotografías. Se agregan desde la bitácora.');
     }
-    vista().innerHTML = `<div class="seccion-cab"><div><a href="#/obras" class="pequeno">‹ Obras</a><div class="flex mt"><h2 style="font-size:20px;text-transform:none;color:var(--txt)">${esc(o.nombre)}</h2>${chipEstado(o.estado)}</div></div>
-      <div class="acciones"><button class="btn" data-editar-obra>Editar</button>${o.estado === 'cerrada' ? '<button class="btn btn-ok" data-reabrir>Reabrir</button>' : '<button class="btn btn-peligro" data-cerrar-obra>Cerrar obra</button>'}</div></div>
-      <div class="tabs">${['resumen', 'partidas', 'avances', 'visitas', 'bitacora'].map(t => `<button data-tab="${t}" class="${tab === t ? 'activo' : ''}">${{ resumen: 'Resumen', partidas: 'Partidas', avances: 'Avances', visitas: 'Visitas', bitacora: 'Bitácora' }[t]}</button>`).join('')}</div>${cont}`;
+    vista().innerHTML = `<div class="obra-hero" style="--oc:${esc(col)}"><div class="fondo">${portada ? `<img src="${portada}" alt="">` : contornos(o.id, col)}</div>
+        <a href="#/obras" class="btn btn-sm volver">‹ Obras</a>
+        <div class="top-acc"><button class="btn btn-sm" data-editar-obra>Editar</button>${o.estado === 'cerrada' ? '<button class="btn btn-sm btn-ok" data-reabrir>Reabrir</button>' : '<button class="btn btn-sm btn-peligro" data-cerrar-obra>Cerrar obra</button>'}</div>
+        <div class="cont"><div class="codigo">${codigoObra(o)}</div><div class="flex1"><div class="flex wrap" style="gap:6px;margin-bottom:6px">${chipEstado(o.estado)}<span class="chip">${o.tipoTarifa === 'puenteAlto' ? 'Tarifa P. Alto' : 'Tarifa general'}</span></div><h2>${esc(o.nombre)}</h2><p>${esc(o.descripcion || '')}</p></div>${anillo(s.avance, 64, col)}</div></div>
+      <div class="tabs mb">${['resumen', 'partidas', 'avances', 'visitas', 'bitacora', 'fotos'].map(t => `<button data-tab="${t}" class="${tab === t ? 'activo' : ''}">${{ resumen: 'Resumen', partidas: 'Partidas', avances: 'Avances', visitas: 'Visitas · ' + s.visitas.length, bitacora: 'Bitácora · ' + s.bits.length, fotos: 'Fotos · ' + s.fotos }[t]}</button>`).join('')}</div>${cont}`;
     $$('[data-tab]').forEach(b => b.onclick = () => { UI.obraTab = b.dataset.tab; render(); });
     $('[data-editar-obra]').onclick = () => formObra(o);
     const cerrar = $('[data-cerrar-obra]'); if (cerrar) cerrar.onclick = async () => {
@@ -513,7 +705,7 @@
       await D.put('obras', { ...o, avances: o.avances.filter(a => a.id !== b.dataset.borrarAvance), actualizada: new Date().toISOString() }); refrescar();
     });
     $$('[data-jornada]').forEach(b => b.onclick = () => detalleJornada(b.dataset.jornada));
-    montarItemsBitacora();
+    $$('[data-vf]').forEach(im => im.onclick = () => verFoto(fotosObra[Number(im.dataset.vf)], fotosObra));
   };
   function formPartida(o, p) {
     const x = p || { nombre: '', unidad: '', cantidad: '', estado: 'pendiente', avance: 0, obs: '' };
@@ -562,24 +754,34 @@
   // BITÁCORA
   // =====================================================================
   async function itemBitacora(b) {
-    const fotos = (b.fotoIds || []).length;
-    let thumbs = '';
-    if (fotos) {
-      const primeras = await Promise.all(b.fotoIds.slice(0, 4).map(id => D.get('fotos', id)));
-      thumbs = `<div class="thumbs">${primeras.filter(Boolean).map(f => `<img src="${urlObjeto(f.miniatura || f.blob)}" alt="">`).join('')}${fotos > 4 ? `<div class="mas">+${fotos - 4}</div>` : ''}</div>`;
+    const ids = b.fotoIds || [], n = ids.length;
+    let mosaico = '';
+    if (n) {
+      const fs = (await Promise.all(ids.slice(0, 3).map(id => D.get('fotos', id)))).filter(Boolean);
+      const k = Math.min(3, fs.length);
+      mosaico = `<div class="thumbs n${k}">${fs.map((f, i) => {
+        const img = `<img src="${urlObjeto(i === 0 ? f.blob : (f.miniatura || f.blob))}" alt="${esc(f.descripcion || 'Foto de terreno')}" loading="lazy">`;
+        return i === k - 1 && n > 3 ? `<div class="mas-wrap">${img}<span class="mas">+${n - 3}</span></div>` : img;
+      }).join('')}</div>`;
     }
-    const resumen = [b.actividades, b.mediciones, b.entregas].filter(Boolean).join(' · ');
-    return `<a class="item" href="#/entrada/${b.id}" style="text-decoration:none">${bloqueFecha(b.fecha)}<div class="cuerpo">
-      <div class="tit">${tagObra(b.obraId)}${b.problemas ? '<span class="chip err">Problema</span>' : ''}${b.pendientes ? `<span class="chip ${b.pendienteResuelto ? 'ok' : 'warn'}">${b.pendienteResuelto ? 'Pend. resuelto' : 'Pendiente'}</span>` : ''}${fotos ? `<span class="chip info">${fotos} foto${fotos > 1 ? 's' : ''}</span>` : ''}</div>
-      <div class="meta">${esc(resumen.slice(0, 140)) || '<span class="muted">Sin detalle</span>'}</div>${thumbs}</div></a>`;
+    const texto = [b.actividades, b.mediciones, b.entregas].filter(Boolean).join(' · ');
+    return `<a class="bit-card" href="#/entrada/${b.id}" style="--oc:${esc(colorObra(b.obraId))}">${mosaico}<div class="bit-cuerpo">
+      <div class="tit">${tagObra(b.obraId)}${b.problemas ? '<span class="chip err">Problema</span>' : ''}${b.pendientes ? `<span class="chip ${b.pendienteResuelto ? 'ok' : 'warn'}">${b.pendienteResuelto ? 'Pend. resuelto' : 'Pendiente'}</span>` : ''}${n ? `<span class="chip info">${n} foto${n > 1 ? 's' : ''}</span>` : ''}</div>
+      <p>${esc(texto.slice(0, 240)) || '<span class="muted">Sin detalle escrito</span>'}</p></div></a>`;
   }
-  function montarItemsBitacora() {}
   RUTAS.bitacora = async () => {
     const lista = S.bitacora.filter(b => !UI.bitFiltro || b.obraId === UI.bitFiltro);
-    vista().innerHTML = `<div class="seccion-cab"><select class="ctrl" id="bit-filtro" style="width:auto;flex:1;max-width:280px"><option value="">Todas las obras</option>${S.obras.map(o => `<option value="${o.id}" ${UI.bitFiltro === o.id ? 'selected' : ''}>${esc(o.nombre)}</option>`).join('')}</select>
-      <a class="btn btn-primario" href="#/entrada/nueva">+ Registro</a></div>
-      ${lista.length ? `<div class="lista">${(await Promise.all(lista.map(itemBitacora))).join('')}</div>` : '<div class="vacio">Sin registros de bitácora. Crea el primero con fotografías desde el terreno.</div>'}`;
-    $('#bit-filtro').onchange = e => { UI.bitFiltro = e.target.value; render(); };
+    const conBit = S.obras.filter(o => S.bitacora.some(b => b.obraId === o.id) || o.estado !== 'cerrada');
+    const nFotos = lista.reduce((s, b) => s + (b.fotoIds || []).length, 0);
+    let html = '', diaPrev = '';
+    for (const b of lista) {
+      if (b.fecha !== diaPrev) { const d = C.parseISO(b.fecha); html += `<div class="dia-sep"><b>${d.getDate()}</b><span>${DIAS3[d.getDay()]} · ${MES3[d.getMonth()]} ${d.getFullYear()}</span></div>`; diaPrev = b.fecha; }
+      html += await itemBitacora(b);
+    }
+    vista().innerHTML = `<div class="seccion-cab"><h2 class="rotulo">${lista.length} registros · ${nFotos} fotos</h2><a class="btn btn-primario" href="#/entrada/nueva">${ic.camara}Registro</a></div>
+      <div class="filtros"><button data-filtro="" class="${!UI.bitFiltro ? 'activo' : ''}">Todas</button>${conBit.map(o => `<button data-filtro="${o.id}" style="--oc:${esc(o.color || '#36d6f0')}" class="${UI.bitFiltro === o.id ? 'activo' : ''}"><i></i>${esc(o.codigo || o.nombre)}</button>`).join('')}</div>
+      ${lista.length ? html : vacio('Sin registros de bitácora. Crea el primero con fotografías desde el terreno.', '<a class="btn btn-primario" href="#/entrada/nueva">+ Nuevo registro</a>')}`;
+    $$('[data-filtro]').forEach(b => b.onclick = () => { UI.bitFiltro = b.dataset.filtro; render(); });
   };
 
   // Compresión de imágenes: máx. 1920 px, JPEG 85 % + miniatura de 360 px
@@ -614,19 +816,22 @@
 
   async function verBitacora(b) {
     const fotos = (await Promise.all((b.fotoIds || []).map(id => D.get('fotos', id)))).filter(Boolean);
-    const j = jornadaDe(b.fecha);
-    const sec = (t, v) => v ? `<div class="bit-sec"><h4>${t}</h4><p>${esc(v)}</p></div>` : '';
-    vista().innerHTML = `<div class="seccion-cab"><div><a href="#/bitacora" class="pequeno">‹ Bitácora</a><div class="flex mt wrap">${tagObra(b.obraId)}<b>${esc(C.fechaLarga(b.fecha))}</b></div></div>
-      <div class="acciones"><a class="btn" href="#/entrada/${b.id}?editar=1">Editar</a><button class="btn btn-peligro" data-borrar>Eliminar</button></div></div>
-      ${!j ? '<div class="nota mb" style="border-left-color:var(--acento)">No hay jornada registrada para este día. <button class="btn btn-sm" data-reg-jornada>Registrar jornada</button></div>' : ''}
-      <div class="panel">${sec('Actividades realizadas', b.actividades)}${sec('Trabajos entregados a maestros', b.entregas)}${sec('Mediciones y replanteos', b.mediciones)}${sec('Problemas detectados', b.problemas)}
-        ${b.pendientes ? `<div class="bit-sec"><h4>Pendientes</h4><p>${esc(b.pendientes)}</p><label class="flex mt pequeno" style="cursor:pointer"><input type="checkbox" id="pend-res" ${b.pendienteResuelto ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--verde)"> Pendiente resuelto</label></div>` : ''}
-        ${!b.actividades && !b.entregas && !b.mediciones && !b.problemas && !b.pendientes ? '<div class="muted">Sin texto registrado.</div>' : ''}</div>
-      <div class="seccion mt"><div class="seccion-cab"><h3>Registro fotográfico (${fotos.length})</h3></div>
-        ${fotos.length ? `<div class="fotos-grid">${fotos.map(f => `<div class="foto"><img src="${urlObjeto(f.miniatura || f.blob)}" data-ver="${f.id}" alt="${esc(f.descripcion || 'Fotografía')}"><div class="pie">${esc(f.descripcion || C.fechaCorta(f.fecha))}</div></div>`).join('')}</div>` : '<div class="vacio">Sin fotografías.</div>'}</div>
+    const j = jornadaDe(b.fecha), col = colorObra(b.obraId);
+    const sec = (t, v, icono, color, clase = '') => v ? `<div class="bit-sec ${clase}" style="--sc:${color}"><h4>${icono}${t}</h4><p>${esc(v)}</p></div>` : '';
+    const portada = fotos[0];
+    vista().innerHTML = `<div class="seccion-cab"><a href="#/bitacora" class="btn btn-sm">‹ Bitácora</a>
+        <div class="acciones"><a class="btn btn-sm" href="#/entrada/${b.id}?editar=1">Editar</a><button class="btn btn-sm btn-peligro" data-borrar>Eliminar</button></div></div>
+      <div class="bit-hero" style="--oc:${esc(col)}">${portada ? `<img src="${urlObjeto(portada.blob)}" data-ver="${portada.id}" alt="${esc(portada.descripcion || 'Fotografía principal')}">` : `<div class="sin-foto">${contornos(b.id, col)}</div>`}
+        <div class="cap"><div class="flex wrap" style="gap:6px">${tagObra(b.obraId)}${fotos.length ? `<span class="chip info">${fotos.length} foto${fotos.length > 1 ? 's' : ''}</span>` : ''}</div><b>${esc(C.fechaLarga(b.fecha))}</b>${portada && portada.descripcion ? `<span class="pequeno txt2">${esc(portada.descripcion)}</span>` : ''}</div></div>
+      ${!j ? '<div class="aviso mb">' + ic.alerta + '<span>No hay jornada registrada para este día.</span><button class="btn btn-sm" data-reg-jornada>Registrar</button></div>' : ''}
+      <div class="bit-secs">${sec('Actividades realizadas', b.actividades, ic.lista, 'var(--amber)')}${sec('Entregado a maestros', b.entregas, ic.martillo, 'var(--violet)')}${sec('Mediciones y replanteos', b.mediciones, ic.regla, 'var(--laser)')}${sec('Problemas detectados', b.problemas, ic.alerta, 'var(--bad)', 'problema')}
+        ${b.pendientes ? `<div class="bit-sec" style="--sc:${b.pendienteResuelto ? 'var(--ok)' : 'var(--amber)'}"><h4>${ic.pendiente}Pendientes</h4><p>${esc(b.pendientes)}</p><label class="sel-obra mt" style="padding:9px 12px"><input type="checkbox" id="pend-res" ${b.pendienteResuelto ? 'checked' : ''}><span class="n" style="font-size:15px">Pendiente resuelto</span></label></div>` : ''}
+        ${!b.actividades && !b.entregas && !b.mediciones && !b.problemas && !b.pendientes ? '<div class="bit-sec"><p class="muted">Sin texto registrado.</p></div>' : ''}</div>
+      <div class="seccion mt"><div class="seccion-cab"><h3 class="rotulo">Registro fotográfico (${fotos.length})</h3></div>
+        ${fotos.length ? `<div class="fotos-grid grande">${fotos.map(f => `<div class="foto"><img src="${urlObjeto(f.miniatura || f.blob)}" data-ver="${f.id}" alt="${esc(f.descripcion || 'Fotografía')}"><div class="pie">${esc(f.descripcion || C.fechaCorta(f.fecha))}</div></div>`).join('')}</div>` : vacio('Sin fotografías.')}</div>
       ${(b.historial || []).length > 1 ? `<details class="mt"><summary class="muted pequeno">Historial de cambios (${b.historial.length})</summary><div class="historial mt">${b.historial.slice().reverse().map(h => `<div class="h"><div class="cuando">${fechaHora(h.ts)}</div><div>${esc(h.motivo)}</div>${h.cambios ? `<ul>${h.cambios.map(c => `<li>${esc(c.campo)}</li>`).join('')}</ul>` : ''}</div>`).join('')}</div></details>` : ''}
-      <p class="muted pequeno mt">Creado ${fechaHora(b.creada)}${b.actualizada !== b.creada ? ' · editado ' + fechaHora(b.actualizada) : ''}</p>`;
-    $$('[data-ver]').forEach(im => im.onclick = () => verFoto(fotos.find(f => f.id === im.dataset.ver)));
+      <p class="muted pequeno mt mono">Creado ${fechaHora(b.creada)}${b.actualizada !== b.creada ? ' · editado ' + fechaHora(b.actualizada) : ''}</p>`;
+    $$('[data-ver]').forEach(im => im.onclick = () => verFoto(fotos.find(f => f.id === im.dataset.ver), fotos));
     const rj = $('[data-reg-jornada]'); if (rj) rj.onclick = () => formJornada(null, { fecha: b.fecha });
     const pr = $('#pend-res'); if (pr) pr.onchange = async () => {
       await D.put('bitacora', { ...b, pendienteResuelto: pr.checked, actualizada: new Date().toISOString(), historial: [...(b.historial || []), { ts: new Date().toISOString(), motivo: pr.checked ? 'Pendiente marcado como resuelto' : 'Pendiente reabierto' }] });
@@ -641,13 +846,30 @@
       toast('Registro eliminado', 'warn'); await recargar(); location.hash = '#/bitacora';
     };
   }
-  function verFoto(f) {
+  // Visor a pantalla completa con navegación (botones, flechas del teclado y deslizamiento)
+  function verFoto(f, lista) {
     if (!f) return;
-    const v = $('#visor'), u = URL.createObjectURL(f.blob);
-    $('img', v).src = u; $('.visor-pie', v).textContent = [f.descripcion, C.fechaCorta(f.fecha), nombreObra(f.obraId), f.ancho + '×' + f.alto + ' px'].filter(Boolean).join(' · ');
-    v.hidden = false;
-    const cerrar = () => { v.hidden = true; $('img', v).src = ''; URL.revokeObjectURL(u); };
+    const v = $('#visor'), fotos = lista && lista.length ? lista : [f];
+    let i = Math.max(0, fotos.findIndex(x => x.id === f.id)), u = null;
+    const mostrar = () => {
+      if (u) URL.revokeObjectURL(u);
+      const g = fotos[i]; u = URL.createObjectURL(g.blob);
+      $('img', v).src = u;
+      $('.visor-pie', v).textContent = [g.descripcion, C.fechaCorta(g.fecha), nombreObra(g.obraId), g.ancho + '×' + g.alto + ' px'].filter(Boolean).join(' · ');
+      $('.visor-cont', v).textContent = fotos.length > 1 ? (i + 1) + ' / ' + fotos.length : '';
+      $$('.visor-nav', v).forEach(b => b.hidden = fotos.length < 2);
+    };
+    const mover = d => { i = (i + d + fotos.length) % fotos.length; mostrar(); };
+    const tecla = e => { if (e.key === 'ArrowRight') mover(1); if (e.key === 'ArrowLeft') mover(-1); };
+    let x0 = null;
+    const cerrar = () => { v.hidden = true; $('img', v).src = ''; if (u) URL.revokeObjectURL(u); document.removeEventListener('keydown', tecla); };
+    mostrar(); v.hidden = false;
     $('.visor-cerrar', v).onclick = cerrar; v.onclick = e => { if (e.target === v) cerrar(); };
+    $('.visor-nav.prev', v).onclick = e => { e.stopPropagation(); mover(-1); };
+    $('.visor-nav.next', v).onclick = e => { e.stopPropagation(); mover(1); };
+    v.ontouchstart = e => { x0 = e.touches[0].clientX; };
+    v.ontouchend = e => { if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 50 && fotos.length > 1) mover(dx < 0 ? 1 : -1); x0 = null; };
+    document.addEventListener('keydown', tecla);
   }
 
   async function formBitacora(b, pre = {}) {
@@ -656,22 +878,25 @@
     const eliminar = new Set();
     const nuevas = []; // {tmpId, blob, miniatura, ...}
     const obras = S.obras.filter(o => o.estado !== 'cerrada' || o.id === x.obraId);
-    vista().innerHTML = `<div class="seccion-cab"><div><a href="${b ? '#/entrada/' + b.id : '#/bitacora'}" class="pequeno">‹ ${b ? 'Volver al registro' : 'Bitácora'}</a><h2 class="mt" style="font-size:18px;text-transform:none;color:var(--txt)">${b ? 'Editar registro' : 'Nuevo registro de bitácora'}</h2></div></div>
-      <form class="form panel" id="f-bit" novalidate>
+    const etq = (icono, txt) => `<span style="display:inline-flex;align-items:center;gap:6px">${icono.replace('<svg ', '<svg width="14" height="14" ')}${txt}</span>`;
+    vista().innerHTML = `<div class="seccion-cab"><a href="${b ? '#/entrada/' + b.id : '#/bitacora'}" class="btn btn-sm">‹ ${b ? 'Volver al registro' : 'Bitácora'}</a><h2 class="rotulo flex1">${b ? 'Editar registro' : 'Nuevo registro de terreno'}</h2></div>
+      <form class="form" id="f-bit" novalidate>
+        <div class="captura"><div class="flex mb"><span class="etiqueta flex1" style="margin:0">${etq(ic.camara, 'Registro fotográfico')}</span><span class="pequeno muted mono" id="b-proc"></span></div>
+          <div class="subir-fotos"><label class="btn btn-primario">${ic.camara}Tomar foto<input type="file" accept="image/*" capture="environment" id="b-cam"></label>
+            <label class="btn">${ic.foto}Galería<input type="file" accept="image/*" multiple id="b-gal"></label></div>
+          <div class="fotos-grid mt" id="b-fotos"></div></div>
+        <div class="panel form">
         <div class="fila"><div class="campo"><label for="b-f">Fecha</label><input type="date" id="b-f" value="${esc(x.fecha)}" min="${C.FECHA_INICIO}"></div>
           <div class="campo"><label for="b-o">Obra *</label><select id="b-o"><option value="">Seleccione…</option>${obras.map(o => `<option value="${o.id}" ${x.obraId === o.id ? 'selected' : ''}>${esc(o.nombre)}</option>`).join('')}</select></div></div>
-        <div class="campo"><label for="b-act">Actividades realizadas</label><textarea id="b-act">${esc(x.actividades)}</textarea></div>
-        <div class="campo"><label for="b-ent">Trabajos entregados a maestros</label><textarea id="b-ent" placeholder="Ej: Ejes de soleras entregados a maestro Juan, tramo A-B">${esc(x.entregas)}</textarea></div>
-        <div class="campo"><label for="b-med">Mediciones y replanteos</label><textarea id="b-med" placeholder="Ej: Replanteo de 45 ml de solera, cotas de piso terminado NPT…">${esc(x.mediciones)}</textarea></div>
-        <div class="campo"><label for="b-pro">Problemas detectados</label><textarea id="b-pro">${esc(x.problemas)}</textarea></div>
-        <div class="campo"><label for="b-pen">Pendientes</label><textarea id="b-pen">${esc(x.pendientes)}</textarea></div>
-        <div><span class="etiqueta">Fotografías</span>
-          <div class="subir-fotos"><label class="btn btn-primario">📷 Tomar foto<input type="file" accept="image/*" capture="environment" id="b-cam"></label>
-            <label class="btn">🖼 Galería<input type="file" accept="image/*" multiple id="b-gal"></label></div>
-          <div id="b-proc" class="pequeno muted mt"></div><div class="fotos-grid mt" id="b-fotos"></div></div>
+        <div class="campo"><label for="b-act">${etq(ic.lista, 'Actividades realizadas')}</label><textarea id="b-act">${esc(x.actividades)}</textarea></div>
+        <div class="campo"><label for="b-ent">${etq(ic.martillo, 'Trabajos entregados a maestros')}</label><textarea id="b-ent" placeholder="Ej: Ejes de soleras entregados a maestro Juan, tramo A-B">${esc(x.entregas)}</textarea></div>
+        <div class="campo"><label for="b-med">${etq(ic.regla, 'Mediciones y replanteos')}</label><textarea id="b-med" placeholder="Ej: Replanteo de 45 ml de solera, cotas de piso terminado NPT…">${esc(x.mediciones)}</textarea></div>
+        <div class="campo"><label for="b-pro">${etq(ic.alerta, 'Problemas detectados')}</label><textarea id="b-pro">${esc(x.problemas)}</textarea></div>
+        <div class="campo"><label for="b-pen">${etq(ic.pendiente, 'Pendientes')}</label><textarea id="b-pen">${esc(x.pendientes)}</textarea></div>
         ${b ? '<div class="campo"><label for="b-mot">Motivo de la edición (opcional)</label><input id="b-mot"></div>' : ''}
         <div id="b-err"></div>
         <div class="acciones der"><a class="btn" href="${b ? '#/entrada/' + b.id : '#/bitacora'}">Cancelar</a><button class="btn btn-primario" type="submit" id="b-guardar">Guardar registro</button></div>
+        </div>
       </form>`;
     const f = $('#f-bit');
     const pintarFotos = () => {
@@ -694,6 +919,7 @@
     };
     $('#b-cam').onchange = e => { agregar(e.target.files); e.target.value = ''; };
     $('#b-gal').onchange = e => { agregar(e.target.files); e.target.value = ''; };
+    if (UI.fotosPendientes) { const fp = UI.fotosPendientes; UI.fotosPendientes = null; agregar(fp); }
     f.onsubmit = async ev => {
       ev.preventDefault();
       const d = { fecha: $('#b-f').value, obraId: $('#b-o').value, actividades: $('#b-act').value.trim(), entregas: $('#b-ent').value.trim(), mediciones: $('#b-med').value.trim(), problemas: $('#b-pro').value.trim(), pendientes: $('#b-pen').value.trim() };
@@ -736,36 +962,46 @@
   // =====================================================================
   RUTAS.finanzas = async () => {
     const g = C.saldoGlobal(S.jornadas, S.pagos), tab = UI.fin.tab;
+    const jsAct = S.jornadas.filter(j => !j.anulada).slice().sort((a, b) => a.fecha.localeCompare(b.fecha));
+    const psAct = S.pagos.filter(p => !p.anulado).slice().sort((a, b) => a.fecha.localeCompare(b.fecha));
     let cont = '';
     if (tab === 'resumen') {
       const sem = C.resumenPeriodos(S.jornadas, S.pagos, 'semana'), mes = C.resumenPeriodos(S.jornadas, S.pagos, 'mes');
+      const acum = (lista, campo) => { let s = 0; const m = new Map(); lista.forEach(x => { s += x[campo]; m.set(x.fecha, s); }); return [...m.entries()]; };
+      const curva = jsAct.length || psAct.length ? graficoAcumulado([{ color: '#f7b32b', puntos: acum(jsAct, 'tarifa') }, { color: '#46d98a', puntos: acum(psAct, 'monto') }]) : '';
+      const meses = mes.slice(0, 6).reverse();
       const tabla = (filas, etq) => filas.length ? `<div class="tabla-wrap"><table class="tabla"><thead><tr><th>${etq}</th><th class="n">Jorn.</th><th class="n">Devengado</th><th class="n">Recibido</th><th class="n">Diferencia</th></tr></thead><tbody>
-        ${filas.map(r => `<tr><td style="text-transform:capitalize">${etq === 'Semana' ? r.desde.slice(8) + '/' + r.desde.slice(5, 7) + '–' + r.hasta.slice(8) + '/' + r.hasta.slice(5, 7) : esc(C.nombreMes(r.clave))}</td><td class="n">${r.jornadas}</td><td class="n">${C.clp(r.devengado)}</td><td class="n">${C.clp(r.recibido)}</td><td class="n ${r.diferencia > 0 ? 'err' : 'ok'}">${C.clp(r.diferencia)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="vacio">Sin movimientos.</div>';
-      cont = `<div class="seccion"><div class="seccion-cab"><h3>Resumen mensual</h3></div>${tabla(mes, 'Mes')}</div><div class="seccion"><div class="seccion-cab"><h3>Resumen semanal (lun–dom)</h3></div>${tabla(sem, 'Semana')}</div>
+        ${filas.map(r => `<tr><td>${etq === 'Semana' ? etqSemana(r.desde) + '–' + etqSemana(r.hasta) : esc(C.nombreMes(r.clave))}</td><td class="n">${r.jornadas}</td><td class="n">${C.clp(r.devengado)}</td><td class="n">${C.clp(r.recibido)}</td><td class="n ${r.diferencia > 0 ? 'err' : 'ok'}">${C.clp(r.diferencia)}</td></tr>`).join('')}</tbody></table></div>` : vacio('Sin movimientos.');
+      cont = (curva ? `<div class="dos-col mb"><div class="panel"><div class="seccion-cab"><h3 class="rotulo">Acumulado</h3></div>${curva}<div class="g-leyenda"><span><i class="leyenda-c" style="background:#f7b32b"></i>Devengado</span><span><i class="leyenda-c" style="background:#46d98a"></i>Recibido</span><span class="muted">La brecha es lo pendiente</span></div></div>
+          <div class="panel"><div class="seccion-cab"><h3 class="rotulo">Por mes</h3></div>${graficoBarras(meses.map(r => ({ lbl: C.MESES[Number(r.clave.slice(5)) - 1].slice(0, 3).toUpperCase(), valores: [r.devengado, r.recibido], actual: r.clave === C.mesDe(C.hoyISO()) })), ['#f7b32b', '#46d98a'])}</div></div>` : '') +
+        `<div class="seccion"><div class="seccion-cab"><h3 class="rotulo">Resumen mensual</h3></div>${tabla(mes, 'Mes')}</div><div class="seccion"><div class="seccion-cab"><h3 class="rotulo">Resumen semanal (lun–dom)</h3></div>${tabla(sem, 'Semana')}</div>
         <p class="muted pequeno">La diferencia por período compara lo devengado con los pagos recibidos con fecha dentro de ese período. El saldo pendiente real es el acumulado total.</p>`;
     } else if (tab === 'jornadas') {
       const asig = C.asignarPagos(S.jornadas, S.pagos).porJornada;
       const js = S.jornadas.filter(j => !j.anulada);
-      cont = js.length ? `<div class="lista">${js.map(j => { const a = asig[j.id]; return `<button class="item" data-jornada="${j.id}">${bloqueFecha(j.fecha)}<div class="cuerpo"><div class="tit">${j.obraIds.map(tagObra).join('')}</div><div class="meta">${esc(j.regla)}${a.estado === 'parcial' ? ' · cubierto ' + C.clp(a.pagado) + ', falta ' + C.clp(a.pendiente) : ''}</div></div>
+      const cuenta = e => js.filter(j => asig[j.id].estado === e).length;
+      cont = js.length ? `<div class="resumen-periodo"><div><small>Pagadas</small><b class="ok">${cuenta('pagada')}</b></div><div><small>Parciales</small><b class="warn">${cuenta('parcial')}</b></div><div><small>Pendientes</small><b class="err">${cuenta('pendiente')}</b></div></div>
+        <div class="lista">${js.map(j => { const a = asig[j.id], pct = Math.round(a.pagado / j.tarifa * 100); return `<button class="item" data-jornada="${j.id}">${bloqueFecha(j.fecha)}<div class="cuerpo"><div class="tit">${j.obraIds.map(tagObra).join('')}</div><div class="meta">${esc(reglaCorta(j))}${a.estado === 'parcial' ? ' · cubierto ' + C.clp(a.pagado) + ', falta ' + C.clp(a.pendiente) : ''}</div>
+          <div class="progreso mt"><i style="width:${pct}%;background:${{ pagada: 'var(--ok)', parcial: 'var(--amber)', pendiente: 'var(--bad)' }[a.estado]}"></i></div></div>
         <div class="der"><div class="monto">${C.clp(j.tarifa)}</div><span class="chip ${{ pagada: 'ok', parcial: 'warn', pendiente: 'err' }[a.estado]}">${a.estado}</span></div></button>`; }).join('')}</div>
         <div class="panel mt flex"><b class="flex1">Total ${js.length} jornadas</b><span class="mono">${C.clp(g.devengado)}</span></div>
-        <p class="muted pequeno mt">Los pagos se aplican a las jornadas más antiguas primero para indicar qué días están cubiertos.</p>` : '<div class="vacio">Sin jornadas registradas.</div>';
+        <p class="muted pequeno mt">Los pagos se aplican a las jornadas más antiguas primero para indicar qué días están cubiertos.</p>` : vacio('Sin jornadas registradas.');
     } else if (tab === 'pagos') {
+      // Saldo después de cada pago (solo visualización): devengado hasta esa fecha − recibido acumulado
+      const saldoTras = new Map(); let rec = 0;
+      psAct.forEach(p => { rec += p.monto; saldoTras.set(p.id, jsAct.filter(j => j.fecha <= p.fecha).reduce((s, j) => s + j.tarifa, 0) - rec); });
       const ps = S.pagos;
-      cont = `<div class="acciones mb"><button class="btn btn-primario" data-pago="">+ Registrar pago / abono</button></div>` + (ps.length ? `<div class="lista">${ps.map(p => `<button class="item" data-pago="${p.id}" ${p.anulado ? 'style="opacity:.5"' : ''}>${bloqueFecha(p.fecha)}<div class="cuerpo"><div class="tit">${esc(p.medio)} ${p.tipo === 'abono' ? '<span class="chip warn">Abono parcial</span>' : '<span class="chip ok">Pago</span>'}${p.anulado ? '<span class="chip err">Anulado</span>' : ''}</div>
-        <div class="meta">${esc([p.periodo, p.observacion].filter(Boolean).join(' · ')) || '&nbsp;'}</div></div><div class="der"><div class="monto ok">${C.clp(p.monto)}</div></div></button>`).join('')}</div>` : '<div class="vacio">Sin pagos registrados.</div>');
+      cont = `<div class="acciones mb"><button class="btn btn-primario" data-pago="">${ic.pago}Registrar pago / abono</button></div>` + (ps.length ? `<div class="lista ledger">${ps.map(p => `<button class="item" data-pago="${p.id}" ${p.anulado ? 'style="opacity:.5"' : ''}>${bloqueFecha(p.fecha)}<div class="cuerpo"><div class="tit">${esc(p.medio)} ${p.tipo === 'abono' ? '<span class="chip warn">Abono parcial</span>' : '<span class="chip ok">Pago</span>'}${p.anulado ? '<span class="chip err">Anulado</span>' : ''}</div>
+        <div class="meta">${esc([p.periodo, p.observacion].filter(Boolean).join(' · ')) || '&nbsp;'}</div>${saldoTras.has(p.id) ? `<div class="saldo-linea">Saldo después del pago: ${C.clp(Math.max(0, saldoTras.get(p.id)))}</div>` : ''}</div><div class="der"><div class="monto ok">+${C.clp(p.monto)}</div></div></button>`).join('')}</div>` : vacio('Sin pagos registrados.', `<button class="btn btn-primario" data-pago="">Registrar el primer pago</button>`));
     } else if (tab === 'tarifas') {
       const vig = C.tarifaVigente(S.tarifas, C.hoyISO());
       cont = `<div class="nota mb">Cada jornada guarda la tarifa con que fue registrada. Una nueva tarifa solo se aplica a jornadas con fecha igual o posterior a su vigencia; las ya registradas no cambian.</div>
-        <div class="tabla-wrap"><table class="tabla"><thead><tr><th>Vigente desde</th><th class="n">Solo Puente Alto</th><th class="n">Otras obras</th><th>Nota</th></tr></thead><tbody>
-        ${S.tarifas.slice().reverse().map(t => `<tr><td class="mono">${C.fechaCorta(t.desde)} ${vig && vig.id === t.id ? '<span class="chip ok">vigente</span>' : ''}</td><td class="n">${C.clp(t.puenteAlto)}</td><td class="n">${C.clp(t.general)}</td><td class="pequeno">${esc(t.nota || '')}</td></tr>`).join('')}</tbody></table></div>
+        <div class="lista">${S.tarifas.slice().reverse().map(t => `<div class="panel tarifa-card" style="${vig && vig.id === t.id ? 'border-color:rgba(247,179,43,.5)' : ''}"><div><small>Vigente desde</small><div class="vig">${C.fechaCorta(t.desde)}</div>${vig && vig.id === t.id ? '<span class="chip ok mt">vigente</span>' : ''}</div>
+          <div><small>Solo Puente Alto</small><b class="laser">${C.clp(t.puenteAlto)}</b></div><div><small>Otras obras</small><b class="warn">${C.clp(t.general)}</b></div>${t.nota ? `<div class="pequeno txt2" style="grid-column:1/-1">${esc(t.nota)}</div>` : ''}</div>`).join('')}</div>
         <div class="acciones mt"><button class="btn" data-nueva-tarifa>+ Nueva tarifa</button></div>`;
     }
-    vista().innerHTML = `<div class="grid-kpi mb">
-        <div class="kpi" style="--c:var(--acento)"><div class="etq">Total devengado</div><div class="val">${C.clp(g.devengado)}</div><div class="sub">${S.jornadas.filter(j => !j.anulada).length} jornadas</div></div>
-        <div class="kpi" style="--c:var(--verde)"><div class="etq">Total recibido</div><div class="val">${C.clp(g.recibido)}</div><div class="sub">${S.pagos.filter(p => !p.anulado).length} pagos</div></div>
-        <div class="kpi ${g.aFavor ? '' : ''}" style="--c:var(--rojo)"><div class="etq">${g.aFavor ? 'Saldo a favor' : 'Saldo pendiente'}</div><div class="val ${g.pendiente ? 'err' : 'ok'}">${C.clp(g.aFavor || g.pendiente)}</div><div class="sub">${g.aFavor ? 'Pagado por adelantado' : 'Por cobrar'}</div></div></div>
-      <div class="flex mb"><div class="tabs flex1" style="margin:0">${['resumen', 'jornadas', 'pagos', 'tarifas'].map(t => `<button data-ftab="${t}" class="${tab === t ? 'activo' : ''}">${{ resumen: 'Resumen', jornadas: 'Jornadas', pagos: 'Pagos', tarifas: 'Tarifas' }[t]}</button>`).join('')}</div></div>
+    vista().innerHTML = `<div class="dash mb"><div class="d-saldo" style="grid-column:1/-1">${tarjetaSaldo(false)}</div></div>
+      <div class="tabs mb">${['resumen', 'jornadas', 'pagos', 'tarifas'].map(t => `<button data-ftab="${t}" class="${tab === t ? 'activo' : ''}">${{ resumen: 'Resumen', jornadas: 'Jornadas', pagos: 'Pagos', tarifas: 'Tarifas' }[t]}</button>`).join('')}</div>
       ${cont}`;
     $$('[data-ftab]').forEach(b => b.onclick = () => { UI.fin.tab = b.dataset.ftab; render(); });
     $$('[data-pago]').forEach(b => b.onclick = () => formPago(S.pagos.find(p => p.id === b.dataset.pago)));
@@ -846,29 +1082,40 @@
   // =====================================================================
   // INFORMES
   // =====================================================================
+  const INF_ICONOS = { asistencia: ic.asistencia, remuneraciones: ic.pago, obra: ic.obras, actividades: ic.bitacora, fotos: ic.camara };
+  const INF_DESC = { asistencia: 'Entradas, salidas y horas por día', remuneraciones: 'Jornadas valorizadas, pagos y saldo', obra: 'Ficha, partidas, visitas y bitácora', actividades: 'Bitácora: trabajos, problemas, pendientes', fotos: 'Fotografías con fecha y obra' };
   RUTAS.informes = async () => {
     const hoy = C.hoyISO(), mes = C.mesDe(hoy);
     const st = UI.inf || (UI.inf = { tipo: 'asistencia', desde: C.FECHA_INICIO, hasta: hoy, obra: '' });
-    vista().innerHTML = `<div class="panel form">
-        <div class="campo"><label for="i-tipo">Tipo de informe</label><select id="i-tipo">${OC.reports.TIPOS.map(t => `<option value="${t.id}" ${st.tipo === t.id ? 'selected' : ''}>${esc(t.nombre)}</option>`).join('')}</select></div>
+    vista().innerHTML = `<div class="seccion-cab"><h2 class="rotulo">1 · Tipo de informe</h2></div>
+      <div class="tipos mb">${OC.reports.TIPOS.map(t => `<button class="tipo ${st.tipo === t.id ? 'activo' : ''}" data-tipo="${t.id}">${INF_ICONOS[t.id]}<b>${esc(t.nombre.replace('Informe de ', '').replace('Informe individual ', '').replace(' (bitácora)', ''))}</b><small>${esc(INF_DESC[t.id])}</small></button>`).join('')}</div>
+      <div class="seccion-cab"><h2 class="rotulo">2 · Período y obra</h2></div>
+      <div class="panel form mb">
+        <div class="rango-chips">${[['semana', 'Esta semana'], ['mes', 'Este mes'], ['mesant', 'Mes anterior'], ['todo', 'Todo']].map(([k, t]) => `<button class="btn btn-sm" data-rango="${k}">${t}</button>`).join('')}</div>
         <div class="fila"><div class="campo"><label for="i-d">Desde</label><input type="date" id="i-d" value="${st.desde}"></div><div class="campo"><label for="i-h">Hasta</label><input type="date" id="i-h" value="${st.hasta}"></div></div>
-        <div class="acciones">${[['semana', 'Esta semana'], ['mes', 'Este mes'], ['mesant', 'Mes anterior'], ['todo', 'Todo']].map(([k, t]) => `<button class="btn btn-sm" data-rango="${k}">${t}</button>`).join('')}</div>
         <div class="campo"><label for="i-o">Obra</label><select id="i-o"><option value="">Todas las obras</option>${S.obras.map(o => `<option value="${o.id}" ${st.obra === o.id ? 'selected' : ''}>${esc(o.nombre)}</option>`).join('')}</select><div class="ayuda" id="i-ayuda"></div></div>
-        <div class="acciones"><button class="btn btn-primario" data-exp="pdf">⇩ Exportar PDF</button><button class="btn" data-exp="csv">⇩ Exportar CSV</button></div>
-      </div><div class="seccion mt"><div class="seccion-cab"><h3>Vista previa</h3><span class="muted pequeno" id="i-cuenta"></span></div><div id="i-prev"></div></div>`;
-    const leer = () => { st.tipo = $('#i-tipo').value; st.desde = $('#i-d').value; st.hasta = $('#i-h').value; st.obra = $('#i-o').value; return st; };
+      </div>
+      <div class="seccion-cab"><h2 class="rotulo">3 · Exportar</h2></div>
+      <div class="export-bar mb"><button class="btn btn-primario" data-exp="pdf">${ic.informes}PDF</button><button class="btn btn-laser" data-exp="csv">${ic.lista}CSV · Excel</button></div>
+      <div class="seccion mt"><div class="seccion-cab"><h3 class="rotulo">Vista previa</h3><span class="muted pequeno mono" id="i-cuenta"></span></div><div id="i-prev"></div></div>`;
+    const leer = () => { st.desde = $('#i-d').value; st.hasta = $('#i-h').value; st.obra = $('#i-o').value; return st; };
     const prev = async () => {
       leer();
       const tipo = OC.reports.TIPOS.find(t => t.id === st.tipo);
       $('#i-ayuda').textContent = tipo.requiereObra ? 'Este informe requiere seleccionar una obra.' : '';
       if (st.desde > st.hasta) { $('#i-prev').innerHTML = '<div class="error-form">La fecha "desde" es posterior a "hasta".</div>'; return; }
-      if (tipo.requiereObra && !st.obra) { $('#i-prev').innerHTML = '<div class="vacio">Seleccione una obra.</div>'; $('#i-cuenta').textContent = ''; return; }
+      if (tipo.requiereObra && !st.obra) { $('#i-prev').innerHTML = vacio('Seleccione una obra.'); $('#i-cuenta').textContent = ''; return; }
       const inf = await OC.reports.generar(st, S);
       $('#i-cuenta').textContent = inf.filas.length + ' fila(s)';
-      $('#i-prev').innerHTML = (inf.resumen ? `<div class="grid-kpi mb">${inf.resumen.map(r => `<div class="kpi"><div class="etq">${esc(r[0])}</div><div class="val" style="font-size:18px">${esc(r[1])}</div></div>`).join('')}</div>` : '') +
-        (inf.filas.length ? `<div class="tabla-wrap"><table class="tabla"><thead><tr>${inf.columnas.map(c => `<th class="${c.num ? 'n' : ''}">${esc(c.titulo)}</th>`).join('')}</tr></thead><tbody>${inf.filas.slice(0, 200).map(f => `<tr>${inf.columnas.map(c => `<td class="${c.num ? 'n' : ''}">${esc(OC.reports.valorCelda(c, f))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${inf.filas.length > 200 ? '<p class="muted pequeno">Mostrando 200 filas; la exportación incluye todas.</p>' : ''}` : '<div class="vacio">Sin datos para los filtros seleccionados.</div>');
+      let grafico = '';
+      if (st.tipo === 'asistencia' && inf.filas.length) grafico = `<div class="panel mb"><div class="seccion-cab"><h3 class="rotulo">Horas por jornada</h3></div>${graficoBarras(inf.filas.slice(-14).map(j => ({ lbl: j.fecha.slice(8), valores: [j.horas || 0] })), ['#36d6f0'], v => v.toFixed(v < 10 ? 1 : 0) + 'h')}</div>`;
+      if (st.tipo === 'remuneraciones' && inf.semanas && inf.semanas.length) grafico = `<div class="panel mb"><div class="seccion-cab"><h3 class="rotulo">Por semana</h3></div>${graficoBarras(inf.semanas.slice(-8).map(r => ({ lbl: etqSemana(r.desde), valores: [r.devengado, r.recibido] })), ['#f7b32b', '#46d98a'])}<div class="g-leyenda"><span><i class="leyenda-c" style="background:#f7b32b"></i>Devengado</span><span><i class="leyenda-c" style="background:#46d98a"></i>Recibido</span></div></div>`;
+      if (st.tipo === 'fotos' && inf.filas.length) grafico = `<div class="fotos-grid mb">${inf.filas.slice(0, 12).map(f => `<div class="foto"><img src="${urlObjeto(f.miniatura || f.blob)}" alt="${esc(f.descripcion || 'Foto')}" loading="lazy"><div class="pie">${esc(C.fechaCorta(f.fecha).slice(0, 5) + ' · ' + nombreObra(f.obraId))}</div></div>`).join('')}</div>`;
+      $('#i-prev').innerHTML = (inf.resumen ? `<div class="grid-kpi mb">${inf.resumen.map((r, i) => `<div class="kpi" style="--c:${['var(--laser)', 'var(--amber)', 'var(--ok)', 'var(--bad)'][i % 4]}"><div class="etq">${esc(r[0])}</div><div class="val">${esc(r[1])}</div></div>`).join('')}</div>` : '') + grafico +
+        (inf.filas.length ? `<div class="tabla-wrap"><table class="tabla"><thead><tr>${inf.columnas.map(c => `<th class="${c.num ? 'n' : ''}">${esc(c.titulo)}</th>`).join('')}</tr></thead><tbody>${inf.filas.slice(0, 200).map(f => `<tr>${inf.columnas.map(c => `<td class="${c.num ? 'n' : ''}">${esc(OC.reports.valorCelda(c, f))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${inf.filas.length > 200 ? '<p class="muted pequeno">Mostrando 200 filas; la exportación incluye todas.</p>' : ''}` : vacio('Sin datos para los filtros seleccionados.'));
     };
-    ['#i-tipo', '#i-d', '#i-h', '#i-o'].forEach(s => $(s).onchange = prev);
+    $$('[data-tipo]').forEach(b => b.onclick = () => { st.tipo = b.dataset.tipo; $$('[data-tipo]').forEach(x => x.classList.toggle('activo', x === b)); prev(); });
+    ['#i-d', '#i-h', '#i-o'].forEach(s => $(s).onchange = prev);
     $$('[data-rango]').forEach(b => b.onclick = () => {
       const k = b.dataset.rango;
       if (k === 'semana') { $('#i-d').value = C.inicioSemana(hoy); $('#i-h').value = C.finSemana(hoy); }
@@ -881,12 +1128,12 @@
       leer(); const tipo = OC.reports.TIPOS.find(t => t.id === st.tipo);
       if (tipo.requiereObra && !st.obra) return toast('Seleccione una obra', 'err');
       if (st.desde > st.hasta) return toast('Rango de fechas inválido', 'err');
-      b.disabled = true; const txt = b.textContent; b.textContent = 'Generando…';
+      b.disabled = true; const html = b.innerHTML; b.textContent = 'Generando…';
       try {
         const r = b.dataset.exp === 'pdf' ? await OC.reports.exportarPDF(st, S) : await OC.reports.exportarCSV(st, S);
         descargar(r.blob, r.nombre); toast('Informe generado: ' + r.nombre);
       } catch (e) { console.error(e); toast('Error al generar: ' + e.message, 'err', 6000); }
-      finally { b.disabled = false; b.textContent = txt; }
+      finally { b.disabled = false; b.innerHTML = html; }
     });
     prev();
   };
@@ -898,9 +1145,9 @@
     const uso = await D.estimarUso();
     const nFotos = (await D.getAll('fotos')).length;
     vista().innerHTML = `<div class="grid-kpi mb">
-        <div class="kpi" style="--c:${S.persistente ? 'var(--verde)' : 'var(--acento)'}"><div class="etq">Almacenamiento</div><div class="val" style="font-size:17px">${S.persistente ? 'Persistente' : 'Estándar'}</div><div class="sub">${S.persistente ? 'El sistema no borrará los datos' : 'Instala la app para protegerlo mejor'}</div></div>
-        <div class="kpi" style="--c:var(--cian)"><div class="etq">Espacio usado</div><div class="val" style="font-size:17px">${uso ? (uso.usage / 1048576).toFixed(1) + ' MB' : '—'}</div><div class="sub">${uso && uso.quota ? 'de ' + (uso.quota / 1073741824).toFixed(1) + ' GB disponibles' : ''}</div></div>
-        <div class="kpi" style="--c:var(--violeta)"><div class="etq">Último respaldo</div><div class="val" style="font-size:17px">${S.ultimoRespaldo ? fechaHora(S.ultimoRespaldo) : 'Nunca'}</div><div class="sub">${S.jornadas.length} jornadas · ${S.pagos.length} pagos · ${S.bitacora.length} bitácoras · ${nFotos} fotos</div></div></div>
+        <div class="kpi" style="--c:${S.persistente ? 'var(--ok)' : 'var(--amber)'}"><div class="etq">Almacenamiento</div><div class="val" style="font-size:17px">${S.persistente ? 'Persistente' : 'Estándar'}</div><div class="sub">${S.persistente ? 'El sistema no borrará los datos' : 'Instala la app para protegerlo mejor'}</div></div>
+        <div class="kpi" style="--c:var(--laser)"><div class="etq">Espacio usado</div><div class="val" style="font-size:17px">${uso ? (uso.usage / 1048576).toFixed(1) + ' MB' : '—'}</div><div class="sub">${uso && uso.quota ? 'de ' + (uso.quota / 1073741824).toFixed(1) + ' GB disponibles' : ''}</div></div>
+        <div class="kpi" style="--c:var(--violet)"><div class="etq">Último respaldo</div><div class="val" style="font-size:17px">${S.ultimoRespaldo ? fechaHora(S.ultimoRespaldo) : 'Nunca'}</div><div class="sub">${S.jornadas.length} jornadas · ${S.pagos.length} pagos · ${S.bitacora.length} bitácoras · ${nFotos} fotos</div></div></div>
       <div class="panel"><h3 class="etiqueta">Crear respaldo</h3><p class="txt2 pequeno">Descarga un archivo .json con toda la información, incluidas las fotografías. Guárdalo en Google Drive o envíatelo por correo. Recomendado una vez por semana.</p>
         <button class="btn btn-primario" data-exportar>⇩ Descargar respaldo completo</button><div id="r-prog" class="pequeno muted mt"></div></div>
       <div class="panel"><h3 class="etiqueta">Restaurar respaldo</h3><p class="txt2 pequeno">Importa un archivo de respaldo de OBRA CONTROL. <b>Combinar</b> agrega y actualiza registros sin borrar los actuales. <b>Reemplazar</b> deja la app exactamente igual al respaldo.</p>
@@ -954,10 +1201,14 @@
   };
 
   RUTAS.mas = async () => {
+    const g = C.saldoGlobal(S.jornadas, S.pagos), act = S.obras.filter(o => o.estado === 'activa').length;
+    const nf = S.bitacora.reduce((s, b) => s + (b.fotoIds || []).length, 0);
     vista().innerHTML = `<div class="menu-mas">
-      <a href="#/obras">${ic.obras}<div><b>Obras</b><small>Crear, editar y cerrar obras · partidas y avances</small></div></a>
-      <a href="#/informes">${ic.informes}<div><b>Informes</b><small>Asistencia, remuneraciones, por obra, fotos · PDF y CSV</small></div></a>
-      <a href="#/respaldo">${ic.respaldo}<div><b>Respaldo y datos</b><small>Copias de seguridad, restauración, exportación</small></div></a></div>`;
+      <a href="#/obras" style="--mc:var(--amber)">${ic.obras.replace('<svg ', '<svg class="ic-g" ')}<div><b>Obras</b><small>Fichas, partidas, avances y fotos</small></div><span class="dato">${act} activas</span></a>
+      <a href="#/finanzas" style="--mc:var(--bad)">${ic.finanzas.replace('<svg ', '<svg class="ic-g" ')}<div><b>Finanzas</b><small>Pagos, abonos y saldos</small></div><span class="dato">${C.clp(g.pendiente)}</span></a>
+      <a href="#/informes" style="--mc:var(--laser)">${ic.informes.replace('<svg ', '<svg class="ic-g" ')}<div><b>Informes</b><small>PDF y CSV listos para enviar</small></div><span class="dato">5 tipos</span></a>
+      <a href="#/respaldo" style="--mc:var(--ok)">${ic.respaldo.replace('<svg ', '<svg class="ic-g" ')}<div><b>Respaldo</b><small>Copias de seguridad y datos</small></div><span class="dato">${S.ultimoRespaldo ? fechaHora(S.ultimoRespaldo).slice(0, 5) : 'Nunca'}</span></a>
+      <a href="#/bitacora" class="ancho" style="--mc:var(--violet)">${ic.camara.replace('<svg ', '<svg class="ic-g" ')}<div class="flex1"><b>Registro fotográfico</b><small>${S.bitacora.length} registros de bitácora</small></div><span class="dato" style="margin:0">${nf} fotos</span></a></div>`;
   };
 
   // ---------------- PWA ----------------
@@ -965,6 +1216,7 @@
   function registrarSW() {
     if (!('serviceWorker' in navigator)) return;
     navigator.serviceWorker.register('sw.js').then(reg => {
+      $('#btn-act-despues').onclick = () => { $('#aviso-actualizacion').hidden = true; };
       const avisar = w => { $('#aviso-actualizacion').hidden = false; $('#btn-actualizar').onclick = () => { actualizacionPedida = true; w.postMessage({ tipo: 'SKIP_WAITING' }); }; };
       if (reg.waiting && navigator.serviceWorker.controller) avisar(reg.waiting);
       reg.addEventListener('updatefound', () => {
@@ -975,12 +1227,14 @@
     // Solo recargar cuando el usuario aceptó la actualización (no en la primera instalación)
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (actualizacionPedida) { actualizacionPedida = false; location.reload(); } });
   }
-  function estadoRed() { $('#pill-red').hidden = navigator.onLine; $('#estado-red').textContent = (navigator.onLine ? '● En línea' : '○ Sin conexión') + ' · v' + APP_VERSION; }
+  function estadoRed() { $('#pill-red').hidden = navigator.onLine; $('#estado-red').textContent = (navigator.onLine ? '● EN LÍNEA' : '○ SIN CONEXIÓN') + ' · v' + APP_VERSION; }
 
   async function iniciar() {
     $('#modal-cerrar').onclick = () => modal.cerrar();
+    $('#side-accion').onclick = abrirHoja;
+    $('#hoja-capa').addEventListener('click', e => { if (e.target.id === 'hoja-capa') cerrarHoja(); });
     $('#modal-capa').addEventListener('click', e => { if (e.target.id === 'modal-capa') modal.cerrar(); });
-    document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('#visor').hidden) $('.visor-cerrar').click(); else if (!$('#modal-capa').hidden) modal.cerrar(); } });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('#visor').hidden) $('.visor-cerrar').click(); else if (!$('#modal-capa').hidden) modal.cerrar(); else if (!$('#hoja-capa').hidden) cerrarHoja(); } });
     addEventListener('online', estadoRed); addEventListener('offline', estadoRed); estadoRed();
     try {
       const r = await D.inicializar(); S.persistente = r.persistente;

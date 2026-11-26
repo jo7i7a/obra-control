@@ -1,12 +1,15 @@
 /* OBRA CONTROL — Service Worker
    Solo almacena en caché los archivos de la app. Los datos viven en IndexedDB y
    NO se tocan al actualizar: cambiar VERSION solo renueva el código. */
-const VERSION = 'obra-control-v1.0.1';
+const VERSION = 'obra-control-v1.1.0';
 const ARCHIVOS = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './js/core.js', './js/db.js', './js/reports.js', './js/app.js',
   './vendor/jspdf.umd.min.js', './vendor/jspdf.plugin.autotable.min.js',
-  './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png'
+  './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
+  './fonts/barlow-condensed-latin-600-normal.woff2', './fonts/barlow-condensed-latin-700-normal.woff2',
+  './fonts/barlow-latin-400-normal.woff2', './fonts/barlow-latin-500-normal.woff2', './fonts/barlow-latin-600-normal.woff2',
+  './fonts/jetbrains-mono-latin-500-normal.woff2', './fonts/jetbrains-mono-latin-700-normal.woff2'
 ];
 self.addEventListener('install', e => {
   // cache:'reload' evita copiar archivos viejos de la caché HTTP (GitHub Pages usa max-age=600)

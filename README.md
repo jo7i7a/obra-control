@@ -1,4 +1,4 @@
-# OBRA CONTROL v1.0.1
+# OBRA CONTROL v1.1.0
 
 Aplicación web progresiva (PWA) para control de asistencia, bitácora de terreno, obras y remuneraciones.
 HTML + CSS + JavaScript puro. Datos en IndexedDB del teléfono. Funciona sin conexión. Sin servicios de pago.
